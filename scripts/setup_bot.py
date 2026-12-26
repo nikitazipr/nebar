@@ -1,0 +1,22 @@
+import os
+import re
+from scripts.preflight import check
+from server.core import bot
+
+if not check():
+    raise SystemExit("Вебхук не менялся")
+url = os.getenv("APP_URL", "").rstrip("/")
+if not re.fullmatch(r"https://[A-Za-z0-9.-]+", url):
+    raise SystemExit("Укажите APP_URL — HTTPS-адрес проекта без пути")
+secret = os.environ["WEBHOOK_SECRET"]
+if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", secret):
+    raise SystemExit("Проверьте WEBHOOK_SECRET")
+bot("setWebhook", url=url + "/api", secret_token=secret,
+    allowed_updates=["message", "callback_query"])
+bot("setChatMenuButton", menu_button={"type": "web_app", "text": "Книга", "web_app": {"url": url}})
+bot("setMyCommands", commands=[{"command": "start", "description": "Открыть книгу рецептов"}])
+if bot("getWebhookInfo")["url"] != url + "/api":
+    raise SystemExit("Вебхук не подтверждён")
+if bot("getChatMenuButton").get("web_app", {}).get("url") != url:
+    raise SystemExit("Адрес кнопки меню не подтверждён")
+print("Меню и вебхук настроены")
