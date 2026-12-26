@@ -17,6 +17,7 @@ bot("setChatMenuButton", menu_button={"type": "web_app", "text": "Книга", "
 bot("setMyCommands", commands=[{"command": "start", "description": "Открыть книгу рецептов"}])
 if bot("getWebhookInfo")["url"] != url + "/api":
     raise SystemExit("Вебхук не подтверждён")
-if bot("getChatMenuButton").get("web_app", {}).get("url") != url:
+button = bot("getChatMenuButton")
+if button.get("type") != "web_app" or button.get("web_app", {}).get("url", "").rstrip("/") != url:
     raise SystemExit("Адрес кнопки меню не подтверждён")
 print("Меню и вебхук настроены")
