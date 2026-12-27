@@ -35,10 +35,29 @@ try {
   await page.getByRole("searchbox").fill("bacardi лимон");
   assert((await page.locator(".entry").count()) > 0);
   await click("Очистить поиск");
-  await page.locator(".entry .icon").first().click();
+  const favorite = page.locator(".entry .icon").first();
+  const initiallySaved =
+    (await favorite.getAttribute("aria-pressed")) === "true";
+  const selectedCount = await page
+    .locator('.entry .icon[aria-pressed="true"]')
+    .count();
+  async function toggle() {
+    const done = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api") &&
+        r.request().postDataJSON()?.action === "favorite",
+    );
+    await favorite.click();
+    assert.equal((await done).status(), 200);
+  }
+  if (!initiallySaved) await toggle();
   await click("Избранное");
-  assert.equal(await page.locator(".entry").count(), 1);
+  assert.equal(
+    await page.locator(".entry").count(),
+    selectedCount + (initiallySaved ? 0 : 1),
+  );
   await click("Избранное");
+  if (!initiallySaved) await toggle();
   await click("Рассмотреть в 3D");
   await page.getByRole("dialog").waitFor();
   await shot("zoom");

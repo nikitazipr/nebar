@@ -16,6 +16,7 @@ import requests
 from .access import (Error, init_access, current, request_access, add_member, moderate,
                      member_list, chat_allowed)
 from .search import chat_response
+from . import library
 from .menu import LOCAL, recipes, export_results, credentials_json, snapshot, embedded_photo
 
 LIMIT = 20
@@ -77,6 +78,7 @@ def database(preview=False):
               questions TEXT NOT NULL, errors TEXT NOT NULL)""")
         sql("CREATE INDEX IF NOT EXISTS by_user ON attempts(uid, started)")
         init_access(sql)
+        library.init_library(sql)
         yield sql, " FOR UPDATE" if pg else ""
         db.commit()
     except Exception:
@@ -106,22 +108,65 @@ def notify(member):
         link_preview_options={"is_disabled": True}, reply_markup={"inline_keyboard": [buttons]})
 
 
-def chat_search(uid, text="", rid=None):
-    keyboard = []
-    allowed = uid == admin()
-    if not allowed:
+def chat_reply(uid, command, value="", callback=None):
+    links = [[library.button("Меню", "menu:home"), library.book_button()]]
+    if command == "home":
+        return "Negorchit · Книга рецептов\n\nВыберите раздел или отправьте название напитка.", library.menu_keyboard()
+    if command == "id":
+        return f"Ваш Telegram ID — {uid}", links
+    if command == "search" and not value:
+        return "Пришлите название напитка или его часть. Можно ввести несколько слов.", links
+    denied = "Доступ к рецептам закрыт. Откройте книгу, чтобы проверить доступ.", links
+    if uid != admin():
         with database() as (sql, _):
-            allowed = chat_allowed(sql, uid)
-    if not allowed:
-        answer = "Поиск доступен после одобрения. Откройте книгу, чтобы проверить доступ."
-    else:
+            if not chat_allowed(sql, uid):
+                return denied
+    try:
+        menu = recipes()
+    except Exception:
+        return "Не удалось загрузить меню. Попробуйте ещё раз.", links
+    available = {item["id"]: item for item in menu}
+    if command in ("favorites", "recent"):
+        page = int(value) if re.fullmatch(r"[0-9]{1,5}", value) else 0
+        with database() as (sql, _):
+            if uid != admin() and not chat_allowed(sql, uid):
+                return denied
+            ids = library.favorites(sql, uid) if command == "favorites" else library.recent(sql, uid)
+        answer, keyboard = library.listing(ids, available, command, page)
+        return answer, keyboard + links
+    if command in ("save","unsave") and callback:
+        if value not in available:
+            return "Этот напиток больше не доступен.", links
+        saved = command == "save"
+        with database() as (sql, _):
+            if uid != admin() and not chat_allowed(sql, uid):
+                return denied
+            library.favorite(sql, uid, value, saved)
         try:
-            answer, keyboard = chat_response(recipes(), text, rid)
-        except Exception:
-            answer = "Не удалось загрузить меню. Попробуйте ещё раз."
-    keyboard.append([{"text": "Открыть книгу", "web_app": {"url": os.environ["APP_URL"]}}])
-    bot("sendMessage", chat_id=uid, text=answer, protect_content=True,
-        link_preview_options={"is_disabled": True}, reply_markup={"inline_keyboard": keyboard})
+            bot("editMessageReplyMarkup", chat_id=uid, message_id=callback["message"]["message_id"],
+                reply_markup={"inline_keyboard":library.recipe_keyboard(value, saved)})
+            return None
+        except Error:
+            return ("Добавлено в избранное" if saved else "Удалено из избранного"), links
+    if command == "random" and menu:
+        command, value = "drink", rng.choice(menu)["id"]
+    answer, keyboard, rid = chat_response(menu, value, value if command == "drink" else None)
+    if rid:
+        with database() as (sql, _):
+            if uid != admin() and not chat_allowed(sql, uid):
+                return denied
+            library.view(sql, uid, rid)
+            saved = rid in library.favorites(sql, uid)
+        return answer, library.recipe_keyboard(rid, saved)
+    return answer, keyboard + links
+
+
+def send_chat(uid, command, value="", callback=None):
+    reply = chat_reply(uid, command, value, callback)
+    if reply:
+        text, keyboard = reply
+        bot("sendMessage", chat_id=uid, text=text, protect_content=True,
+            link_preview_options={"is_disabled": True}, reply_markup={"inline_keyboard": keyboard})
 
 
 def webhook(data, secret):
@@ -139,12 +184,17 @@ def webhook(data, secret):
         return {"ok": True, "bot": bot("getMe")["username"], "url": os.environ["APP_URL"],
                 "admin": admin(), "count": len(recipes())}
     cb = data.get("callback_query", {})
-    if cb and cb.get("data", "").startswith("drink:"):
+    if cb and cb.get("data", "").startswith(("drink:", "menu:", "save:", "unsave:")):
         uid = cb["from"]["id"]
         chat = cb.get("message", {}).get("chat", {})
         bot("answerCallbackQuery", callback_query_id=cb["id"])
         if chat.get("type") == "private" and chat.get("id") == uid:
-            chat_search(uid, rid=cb["data"][6:])
+            command, _, value = cb["data"].partition(":")
+            if command == "menu":
+                command, _, value = value.partition(":")
+                if command not in ("home","id","search","random","favorites","recent"):
+                    return {"ok": True}
+            send_chat(uid, command, value, cb)
         return {"ok": True}
     if cb and cb["from"]["id"] == admin() and cb.get("data","").startswith(("ok:", "denied:")):
         state, _, mid = cb.get("data", "").partition(":")
@@ -161,15 +211,14 @@ def webhook(data, secret):
         uid = msg["chat"]["id"]
         if msg.get("from", {}).get("id", uid) != uid or msg.get("from", {}).get("is_bot"):
             return {"ok": True}
-        command = text.split()[0].split("@")[0]
-        if command == "/id":
-            bot("sendMessage", chat_id=uid, text=f"Ваш Telegram ID — {uid}")
-        elif command in ("/start", "/help") or text.startswith("/"):
-            bot("sendMessage", chat_id=uid,
-                text="Negorchit · Книга рецептов\n\nОтправьте название напитка или его часть. Поиск работает после одобрения доступа.\n\nВаш Telegram ID — /id",
-                reply_markup={"inline_keyboard": [[{"text": "Открыть книгу", "web_app": {"url": os.environ["APP_URL"]}}]]})
+        if text.startswith("/"):
+            raw, _, value = text.partition(" ")
+            command = raw.split("@")[0][1:].lower()
+            if command not in ("id", "search", "favorites", "recent", "random"):
+                command = "home"
+            send_chat(uid, command, value.strip() if command=="search" else "")
         else:
-            chat_search(uid, text)
+            send_chat(uid, "search", text)
     return {"ok": True}
 
 
@@ -239,8 +288,11 @@ def dispatch(p, local=False):
         elif action == "session":
             return {"state": "ok"}
         elif action == "open":
+            favs = library.favorites(sql, uid)
             # The legacy attempts.device column now identifies a signed launch, never a permission.
             sql("UPDATE attempts SET status='interrupted' WHERE uid=? AND device=? AND status='active'", uid, session_key)
+        elif action == "sync":
+            favs = library.favorites(sql, uid)
         elif action in ("admin", "decide", "export", "add"):
             if not owner:
                 raise Error("Только для администратора", 403)
@@ -283,7 +335,7 @@ def dispatch(p, local=False):
             if status == "done":
                 return dict(status=status, score=a["score"], total=a["total"], errors=errors)
             return question(a)
-        elif action not in ("start","sync","photo"):
+        elif action not in ("start", "photo", "favorite", "view", "importFavorites"):
             raise Error("Неизвестное действие")
     if action == "request" and state != "ok":
         result = dict(state="waiting", name=submission["name"], retryAt=now+60)
@@ -295,17 +347,37 @@ def dispatch(p, local=False):
         return result
     if action == "sync":
         _, menu, _, version = snapshot()
-        if version == p.get("version"):
-            return {"version":version}
-        return {"version": version, "recipes": menu}
+        result = {"version":version}
+        if version != p.get("version"):
+            result["recipes"] = menu
+        if p.get("favorites", []) != favs:
+            result["favorites"] = favs
+        return result
     if action == "photo":
         photo = embedded_photo(p.get("id"), p.get("ref"))
         if not photo:
             raise Error("Нет фотографии", 404)
         return {"photo": photo}
     menu = recipes(local)
+    # A cold Google export can take seconds. Recheck access after it, outside the first transaction.
+    if action in ("favorite", "view", "importFavorites"):
+        valid = {r["id"] for r in menu}
+        with database(local) as (sql, lock):
+            if not owner and current(sql, lock, uid, session_key, launched, username, action)[0] != "ok":
+                raise Error("Доступ отозван", 403)
+            if action == "importFavorites":
+                library.import_favorites(sql, uid, p.get("ids"), valid)
+            else:
+                rid = p.get("id")
+                if not isinstance(rid, str) or rid not in valid:
+                    raise Error("Рецепт не найден", 404)
+                if action == "view":
+                    library.view(sql, uid, rid)
+                    return {"ok": True}
+                library.favorite(sql, uid, rid, p.get("saved"))
+            return {"favorites": library.favorites(sql, uid)}
     if action == "open":
-        return dict(state="ok", uid=uid, name=name, admin=owner, recipes=menu,
+        return dict(state="ok", uid=uid, name=name, admin=owner, recipes=menu, favorites=favs,
                     version=hashlib.sha256(json.dumps(menu,ensure_ascii=False).encode()).hexdigest())
     questions = make_questions(menu, p.get("category"))
     started = int(time.time())

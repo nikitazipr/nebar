@@ -14,8 +14,12 @@ if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", secret):
 bot("setWebhook", url=url + "/api", secret_token=secret,
     allowed_updates=["message", "callback_query"])
 bot("setChatMenuButton", menu_button={"type": "web_app", "text": "Книга", "web_app": {"url": url}})
-bot("setMyCommands", commands=[{"command": "start", "description": "Открыть книгу рецептов"},
-                               {"command":"id", "description":"Узнать свой Telegram ID"}])
+commands = [
+    ("menu", "Меню с кнопками"), ("start", "Открыть книгу рецептов"),
+    ("favorites", "Избранное"), ("search", "Поиск по названию"),
+    ("recent", "Недавние"), ("random", "Случайный напиток"), ("id", "Мой Telegram ID")
+]
+bot("setMyCommands", commands=[{"command": k, "description": v} for k,v in commands])
 if bot("getWebhookInfo")["url"] != url + "/api":
     raise SystemExit("Вебхук не подтверждён")
 button = bot("getChatMenuButton")

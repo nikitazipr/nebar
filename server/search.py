@@ -31,7 +31,7 @@ def chat_response(menu, query="", rid=None):
     else:
         matches = find_drinks(menu, query)
     if not matches:
-        return "Ничего не нашёл. Пришлите название напитка или его часть.", []
+        return "Ничего не нашёл. Пришлите название напитка или его часть.", [], None
     if len(matches) == 1:
         item = matches[0]
         lines = [item["name"], item["cat"], "", "Состав на 1 порцию"]
@@ -42,8 +42,8 @@ def chat_response(menu, query="", rid=None):
         text = "\n".join(lines)
         if len(text.encode("utf-16-le")) > 8000:
             text = "Рецепт не помещается в сообщение. Откройте его в книге."
-        return text, []
+        return text, [], item["id"]
     keyboard = [[{"text": f"{item['name']} · {item['cat']}"[:64],
                   "callback_data": "drink:" + item["id"]}] for item in matches[:8]]
     prompt = "Выберите напиток" if len(matches) <= 8 else f"Нашёл {len(matches)}. Показываю первые 8. Можно уточнить название."
-    return prompt, keyboard
+    return prompt, keyboard, None

@@ -239,6 +239,84 @@ class Tests(unittest.TestCase):
             button=self.notify.call_args.kwargs["reply_markup"]["inline_keyboard"][0][0]
             self.assertEqual(button["web_app"]["url"], "https://example.org")
 
+    def test_chat_menu_and_library(self):
+        def message(text):
+            core.webhook({"message":{"text":text,"chat":{"type":"private","id":20}}},"expected")
+            return self.notify.call_args.kwargs
+
+        def callback(data):
+            core.webhook({"callback_query":{"id":"one","from":{"id":20},"data":data,
+                "message":{"message_id":9,"chat":{"id":20,"type":"private"}}}},"expected")
+            return self.notify.call_args.kwargs
+
+        def buttons(result):
+            return [button for row in result["reply_markup"]["inline_keyboard"] for button in row]
+
+        home={b["text"]:b for b in buttons(message("/menu"))}
+        self.assertEqual(home["Полезное"]["url"],"https://onclinic.kz/proktologiya")
+        for label in ("Избранное","Недавние","Случайный напиток","Поиск","Мой ID"):
+            self.assertIn(label,home)
+        self.assertIn("Пришлите",callback("menu:search")["text"])
+        self.assertIn("закрыт",callback("menu:recent")["text"])
+        self.data.assert_not_called()
+        key=self.send("add",telegramId=20,name="Тест")["members"][0]["id"]
+        recipe=self.send("open",20)["recipes"][0]
+        rid=recipe["id"]
+        self.assertEqual(self.send("favorite",20,id=rid,saved=True)["favorites"],[rid])
+        self.assertEqual(buttons(message("/favorites"))[0]["callback_data"],"drink:"+rid)
+        self.send("view",20,id=rid)
+        self.assertEqual(buttons(callback("menu:recent"))[0]["callback_data"],"drink:"+rid)
+        self.assertEqual(buttons(callback("drink:"+rid))[0]["callback_data"],"unsave:"+rid)
+        self.assertEqual(buttons(callback("unsave:"+rid))[0]["callback_data"],"save:"+rid)
+        self.assertEqual(self.send("open",20)["favorites"],[])
+        callback("save:"+rid)
+        with patch.object(core,"snapshot",return_value=(0,self.data.return_value,{},"new")):
+            self.assertEqual(self.send("sync",20,version="old")["favorites"],[rid])
+        self.assertIn("Состав",message("/random")["text"])
+        self.assertEqual(self.send("open")["favorites"],[])
+        self.send("decide",id=key,state="ban")
+        self.assertIn("закрыт",callback("menu:favorites")["text"])
+        self.assertIn("закрыт",callback("save:"+rid)["text"])
+        for action in ("view", "favorite", "importFavorites"):
+            with self.assertRaises(core.Error):
+                self.send(action,20,id=rid,saved=True,ids=[rid])
+
+    def test_library_access_revoked_during_download(self):
+        key = self.send("add", telegramId=20, name="Тест")["members"][0]["id"]
+        def revoke(local):
+            self.send("decide", id=key, state="ban")
+            return self.data.return_value
+        self.data.side_effect = revoke
+        with self.assertRaises(core.Error) as denied:
+            self.send("view", 20, id=self.data.return_value[0]["id"])
+        self.assertEqual(denied.exception.status, 403)
+        with core.database() as (sql, _):
+            self.assertEqual(core.library.recent(sql, 20), [])
+
+    def test_chat_library_pages(self):
+        ids = [r["id"] for r in self.data.return_value]
+        self.send("importFavorites", ids=ids)
+        _, first = core.chat_reply(OWNER, "favorites")
+        self.assertEqual(first[8][0]["callback_data"], "menu:favorites:1")
+        _, last = core.chat_reply(OWNER, "favorites", "1")
+        self.assertEqual(last[0][0]["callback_data"], "drink:"+ids[8])
+        self.assertEqual(last[-2][0]["callback_data"], "menu:favorites:0")
+        for rid in (ids[0], ids[1], ids[0]):
+            self.send("view", id=rid)
+        _, recent = core.chat_reply(OWNER, "recent")
+        self.assertEqual([row[0]["callback_data"] for row in recent[:-1]], ["drink:"+rid for rid in ids[:2]])
+
+    def test_import_preserves_explicit_removal(self):
+        ids=[r["id"] for r in self.send("open")["recipes"]]
+        self.send("favorite",id=ids[0],saved=False)
+        self.send("view",id=ids[1])
+        result=self.send("importFavorites",ids=ids+["missing",ids[0]])
+        self.assertEqual(result["favorites"],ids[1:])
+        with self.assertRaises(core.Error):
+            self.send("view",id="missing")
+        with self.assertRaises(core.Error):
+            self.send("favorite",id=ids[0],saved="true")
+
     def test_parse(self):
         result=menu.parse([HEADER,ROWS[1]+["Цена"],ROWS[2][:8]+["нет"]])
         self.assertEqual(result[0]["items"],[["Сироп 1","1.25 мл"],["Чай Сенча","7 г"]])

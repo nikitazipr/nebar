@@ -25,10 +25,10 @@ import {
   Recipe,
   imagePath,
   norm,
-  useSaved,
 } from "./ui";
 import { Study, Quiz, Results, Admin } from "./training";
 import "./main.css";
+import { useLibrary } from "./library";
 import { ThemeButton } from "./theme";
 import { Photo } from "./photos";
 
@@ -116,6 +116,8 @@ function Catalog({ book, filter, setFilter }) {
   }, [active?.id]);
   function open(r) {
     pick(r.id);
+    if (location.protocol !== "file:")
+      api("view", { id: r.id }, true).catch(() => {});
     haptic();
     if (matchMedia("(max-width: 800px)").matches) setModal("recipe");
   }
@@ -267,7 +269,7 @@ function Catalog({ book, filter, setFilter }) {
         )}
       </section>
       {modal === "recipe" && active && (
-        <Modal title="Рецепт" close={() => setModal(null)}>
+        <Modal cover title={active.name} close={() => setModal(null)}>
           <Recipe r={active} book={book} terms={terms} />
         </Modal>
       )}
@@ -306,10 +308,13 @@ function Book({ user, refresh, setUser }) {
       try {
         const result = testing
           ? await api("session")
-          : await api("sync", { version: user.version });
+          : await api("sync", {
+              version: user.version,
+              favorites: user.favorites,
+            });
         if (cancelled) return;
         warn(false);
-        if (result.recipes)
+        if (result.recipes || result.favorites)
           setUser((previous) =>
             previous?.state === "ok" ? { ...previous, ...result } : previous,
           );
@@ -330,19 +335,23 @@ function Book({ user, refresh, setUser }) {
       window.removeEventListener("online", sync);
       window.removeEventListener("focus", sync);
     };
-  }, [testing, user.version, setUser]);
+  }, [testing, user.version, user.favorites, setUser]);
   const [filter, setFilter] = useState({
     query: "",
     cat: "",
     order: 0,
     fav: false,
   });
-  const [favs, setFavs] = useSaved("ng.favs." + user.uid, []);
+  const {
+    favs,
+    toggleFavorite,
+    error: libraryError,
+  } = useLibrary(user, setUser);
   const book = {
     ...user,
     cats: [...new Set(user.recipes.map((r) => r.cat))],
     favs,
-    setFavs,
+    toggleFavorite,
   };
   return (
     <div className="shell">
@@ -387,6 +396,11 @@ function Book({ user, refresh, setUser }) {
           </div>
         </div>
       </header>
+      {libraryError && !testing && (
+        <div className="offline" role="status">
+          {libraryError}
+        </div>
+      )}
       {outdated && !testing && (
         <div className="offline" role="status">
           Нет связи с таблицей. Показана последняя загруженная версия.

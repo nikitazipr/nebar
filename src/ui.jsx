@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Heart, X, ChevronDown, Expand } from "lucide-react";
+import { IngredientBar, stepColor } from "./ingredients";
 import { Photo } from "./photos";
 import { look } from "./style.js";
 import { storage, save, haptic } from "./api.js";
@@ -27,7 +28,7 @@ export function Icon({ label, children, ...rest }) {
     </button>
   );
 }
-export function Modal({ title, close, children, wide = false }) {
+export function Modal({ title, close, children, wide = false, cover = false }) {
   const ref = useRef(null),
     closing = useRef(false);
   function dismiss() {
@@ -54,7 +55,7 @@ export function Modal({ title, close, children, wide = false }) {
   return (
     <dialog
       ref={ref}
-      className={wide ? "wide" : ""}
+      className={cover ? "recipe-dialog" : wide ? "wide" : ""}
       aria-label={title}
       onClick={(e) => {
         if (e.target === ref.current) dismiss();
@@ -66,7 +67,7 @@ export function Modal({ title, close, children, wide = false }) {
     >
       <div className="dialog-inner">
         <div className="dialog-head">
-          <h2>{title}</h2>
+          {!cover && <h2>{title}</h2>}
           <Icon label="Закрыть" onClick={dismiss}>
             <X />
           </Icon>
@@ -84,9 +85,7 @@ export function Favorite({ r, book }) {
       aria-pressed={on}
       onClick={() => {
         haptic();
-        book.setFavs(
-          on ? book.favs.filter((f) => f !== r.id) : [...book.favs, r.id],
-        );
+        book.toggleFavorite(r.id);
       }}
     >
       <Heart fill={on ? "currentColor" : "none"} />
@@ -170,7 +169,8 @@ export function Notice({ error, again }) {
     </div>
   ) : null;
 }
-export function Contents({ r, terms = [] }) {
+export function Contents({ r, terms = [], steps = false }) {
+  const [active, select] = useState(null);
   const fields = [
     ["Метод", r.method],
     ["Посуда", r.glass],
@@ -178,11 +178,20 @@ export function Contents({ r, terms = [] }) {
   ].filter(([, v]) => v);
   return (
     <>
-      <dl className="items">
+      {steps && (
+        <IngredientBar items={r.items} active={active} select={select} />
+      )}
+      <dl className={steps ? "items ordered" : "items"}>
         {r.items.map(([name, dose], i) => (
-          <div key={i}>
+          <div
+            key={i}
+            style={steps ? { "--step": stepColor(i) } : undefined}
+            className={active === i ? "current" : undefined}
+          >
             <dt>
-              <Highlight text={name} terms={terms} />
+              <span>
+                <Highlight text={name} terms={terms} />
+              </span>
             </dt>
             <dd>{dose || "Не указано"}</dd>
           </div>
@@ -232,7 +241,9 @@ export function Recipe({ r, book, terms = [] }) {
     <article className="recipe">
       <div className={/^\S{8,11}$/u.test(r.name) ? "stage single" : "stage"}>
         <div className="recipe-name">
-          <h2>{r.name}</h2>
+          <h2 className={r.name.length <= 13 ? "short-title" : undefined}>
+            {r.name}
+          </h2>
           <div className="actions">
             <Favorite r={r} book={book} />
             <Icon label="Рассмотреть в 3D" onClick={() => setZoom(true)}>
@@ -251,7 +262,12 @@ export function Recipe({ r, book, terms = [] }) {
           <h3>Состав</h3>
           <span>На 1 порцию</span>
         </div>
-        <Contents r={r} terms={terms} />
+        <Contents
+          key={r.id + JSON.stringify(r.items)}
+          steps
+          r={r}
+          terms={terms}
+        />
       </div>
       {zoom && (
         <Modal title={r.name} close={() => setZoom(false)} wide>
