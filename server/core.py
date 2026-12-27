@@ -117,7 +117,8 @@ def chat_reply(uid, command, value="", callback=None):
     if command == "search" and not value:
         return "Пришлите название напитка или его часть. Можно ввести несколько слов.", []
     if command == "useful":
-        return "Полезное · onclinic.kz", [[{"text": "Открыть сайт", "url": "https://onclinic.kz/proktologiya"}]]
+        # Only old text keyboards reach the bot. Replace them once with the direct Web App key.
+        return "Клавиатура обновлена. Теперь «Полезное» открывает сайт сразу.", []
     denied = "Доступ к рецептам закрыт. Откройте книгу, чтобы проверить доступ.", links
     if uid != admin():
         with database() as (sql, _):

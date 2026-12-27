@@ -261,7 +261,14 @@ class Tests(unittest.TestCase):
             self.assertEqual(len(row), 3)
         labels = [b["text"] for row in home["keyboard"] for b in row]
         self.assertEqual(labels, ["Избранное", "Поиск", "Недавние", "Случайный", "Мой ID", "Полезное"])
-        self.assertEqual(buttons(message("Полезное"))[0]["url"], "https://onclinic.kz/proktologiya")
+        self.assertEqual(home["keyboard"][1][2], {
+            "text": "Полезное", "web_app": {"url": "https://onclinic.kz/proktologiya"}
+        })
+        self.assertEqual(message("Полезное")["reply_markup"], home)  # Old text-only keyboard.
+        self.notify.reset_mock()
+        core.webhook({"message": {"chat": {"type": "private", "id": 20},
+                      "web_app_data": {"button_text": "Полезное", "data": "ignored"}}}, "expected")
+        self.notify.assert_not_called()
         for result in (callback("menu:home"), message("Меню"), message("Мой ID"), message("Поиск")):
             self.assertEqual(result["reply_markup"], home)
         self.assertIn("закрыт", message("Избранное")["text"])

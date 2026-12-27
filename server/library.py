@@ -65,9 +65,15 @@ MENU_ACTIONS = {label.casefold(): action for row in MENU_ROWS for label, action 
 MENU_ACTIONS["меню"] = "home"
 
 
+def menu_key(label, action):
+    if action == "useful":
+        return {"text": label, "web_app": {"url": "https://onclinic.kz/proktologiya"}}
+    return {"text": label}
+
+
 def menu_keyboard():
     return {
-        "keyboard": [[{"text": label} for label, _ in row] for row in MENU_ROWS],
+        "keyboard": [[menu_key(label, action) for label, action in row] for row in MENU_ROWS],
         "resize_keyboard": True,
         "is_persistent": True,
         "one_time_keyboard": False,

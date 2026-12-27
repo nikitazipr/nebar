@@ -25,9 +25,11 @@ export function IngredientBar({ items, active, select }) {
     const button = bar.querySelector('[aria-pressed="true"]');
     const tip = bar.querySelector(".ingredient-tip");
     function position() {
-      const x = button.offsetLeft;
-      const width = button.offsetWidth;
-      const anchor = x + width / 2;
+      const track = button.parentElement.getBoundingClientRect();
+      const segment = button.getBoundingClientRect();
+      const centerX = segment.left - track.left + segment.width / 2;
+      const anchor = track.left - bar.getBoundingClientRect().left + centerX;
+      const centerY = segment.top - track.top + segment.height / 2;
       const start = Math.max(
         0,
         Math.min(
@@ -35,10 +37,8 @@ export function IngredientBar({ items, active, select }) {
           bar.clientWidth - tip.offsetWidth,
         ),
       );
-      bar.style.setProperty("--step-x", x + "px");
-      bar.style.setProperty("--step-y", button.offsetTop + "px");
-      bar.style.setProperty("--step-w", width + "px");
-      bar.style.setProperty("--step-h", button.offsetHeight + "px");
+      bar.style.setProperty("--step-x", centerX + "px");
+      bar.style.setProperty("--step-y", centerY + "px");
       bar.style.setProperty("--tip-x", start + "px");
       bar.style.setProperty("--arrow", anchor - start + "px");
     }
@@ -84,22 +84,20 @@ export function IngredientBar({ items, active, select }) {
         <h3>Состав</h3>
         <span>На 1 порцию</span>
       </div>
-      <div className="ingredient-track">
+      <div className="ingredient-track" style={{ "--steps": items.length }}>
         {items.map(([name, amount], i) => (
           <button
             type="button"
             className="ingredient-step"
             key={i}
             style={{ "--step": stepColor(i) }}
-            aria-label={`Шаг ${i + 1}. ${name}, ${amount || "количество не указано"}`}
+            aria-label={`${name}, ${amount || "количество не указано"}`}
             aria-pressed={active === i}
             onClick={() => {
               select(active === i ? null : i);
               haptic();
             }}
-          >
-            {i + 1}
-          </button>
+          />
         ))}
         {current && <div className="step-indicator" aria-hidden="true" />}
       </div>

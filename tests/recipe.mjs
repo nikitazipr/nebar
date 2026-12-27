@@ -77,7 +77,28 @@ try {
       );
       const title = bar.locator(".line");
       const track = bar.locator(".ingredient-track");
-      const initialY = (await track.boundingBox()).y;
+      const {
+        y: initialY,
+        height,
+        x: start,
+        width: length,
+      } = await track.boundingBox();
+      const header = await title.boundingBox();
+      assert(Math.abs(start + length / 2 - header.x - header.width / 2) < 1);
+      assert(
+        Math.abs(
+          length - Math.max(header.width * 0.8, 24 * (await steps.count())),
+        ) < 1,
+      );
+      assert.equal(height, 24);
+      assert(
+        await steps.evaluateAll((nodes) =>
+          nodes.every(
+            (n) =>
+              !n.textContent.trim() && n.getAttribute("aria-label")?.length > 0,
+          ),
+        ),
+      );
       assert(
         await steps.evaluateAll((nodes) =>
           nodes.every(
@@ -110,6 +131,10 @@ try {
             b.x + b.width <= width &&
             b.y + b.height < a.y,
         );
+        const arrow = await tip.evaluate((el) =>
+          parseFloat(getComputedStyle(el).getPropertyValue("--arrow")),
+        );
+        assert(Math.abs(b.x + arrow - a.x - a.width / 2) < 1);
         const head = await title.boundingBox();
         assert(
           (await title.locator("h3").isVisible()) &&
@@ -119,9 +144,13 @@ try {
         assert(Math.abs((await track.boundingBox()).y - initialY) < 1);
         const marker = await bar.locator(".step-indicator").boundingBox();
         assert(
-          Math.abs(marker.x - a.x) < 1 && Math.abs(marker.width - a.width) < 1,
+          marker.width < a.width &&
+            marker.height < a.height &&
+            Math.abs(marker.x + marker.width / 2 - a.x - a.width / 2) < 1 &&
+            Math.abs(marker.y + marker.height / 2 - a.y - a.height / 2) < 1,
         );
-        if (width === 390 && i === 0) await capture("step-" + mode);
+        if (width === 390 && [0, 2, count - 1].includes(i))
+          await capture("step-" + i + "-" + mode);
         await p.keyboard.press("Escape");
         await tip.waitFor({ state: "hidden" });
       }
@@ -139,11 +168,10 @@ try {
     await moving.evaluate((el) =>
       Promise.all(el.getAnimations().map((a) => a.finished)),
     );
-    assert(
-      Math.abs(
-        (await moving.boundingBox()).x - (await steps.last().boundingBox()).x,
-      ) < 1,
-    );
+    const dot = await moving.boundingBox();
+    const chosen = await steps.last().boundingBox();
+    assert(Math.abs(dot.x + dot.width / 2 - chosen.x - chosen.width / 2) < 1);
+    assert.equal(await bar.locator('[aria-pressed="true"]').count(), 1);
     await steps.last().click();
     await bar.locator(".ingredient-tip").waitFor({ state: "hidden" });
     await p.emulateMedia({ reducedMotion: "reduce" });
