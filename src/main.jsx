@@ -62,7 +62,7 @@ function Gate({ session, setSession, reload, error }) {
       <div className="gate-art">
         <Model />
       </div>
-      {["new", "denied", "kicked", "retry"].includes(state) ? (
+      {["new", "denied", "retry"].includes(state) ? (
         <AccessRequest session={session} setSession={setSession} />
       ) : state === "external" ? (
         <a className="primary" href="https://t.me/ngbartenderbot?start=book">
@@ -472,7 +472,6 @@ function AccessRequest({ session, setSession }) {
       <h1>
         {{
           denied: "Заявка отклонена",
-          kicked: "Сессия завершена",
           retry: "Повторная заявка",
         }[session.state] || "Доступ к рецептам"}
       </h1>
@@ -509,6 +508,24 @@ function AccessStatus({ session, reload, retry }) {
     return () => clearTimeout(timer);
   }, [session.retryAt]);
   const { state } = session;
+  if (state === "kicked")
+    return (
+      <section className="access-status" role="status">
+        <h1>Сессия завершена</h1>
+        <p>
+          Доступ к книге сохранён. Закройте это окно и откройте книгу заново в
+          Telegram.
+        </p>
+        {window.Telegram?.WebApp && (
+          <button
+            className="primary"
+            onClick={() => window.Telegram.WebApp.close()}
+          >
+            Закрыть
+          </button>
+        )}
+      </section>
+    );
   return (
     <section className="access-status" role="status">
       <h1>
@@ -517,7 +534,7 @@ function AccessStatus({ session, reload, retry }) {
       <p>
         {session.notice ||
           (state === "waiting"
-            ? "Администратор проверит заявку на это устройство."
+            ? "После одобрения вы сможете открыть книгу с любого устройства под этим аккаунтом Telegram."
             : "Обратитесь к администратору бара.")}
       </p>
       <button className="primary" onClick={reload}>

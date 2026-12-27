@@ -29,23 +29,14 @@ export function save(key, value) {
     return false;
   }
 }
-let device = storage("ng.device", null);
-if (!device) {
-  device = crypto.randomUUID().replaceAll("-", "");
-  if (!save("ng.device", device)) device = null;
-}
 export async function api(action, data = {}, keepalive = false) {
-  if (!device)
-    throw Error(
-      "Разрешите хранение данных на устройстве и откройте приложение снова.",
-    );
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
     const r = await fetch("/api", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, device, initData, ...data }),
+      body: JSON.stringify({ action, initData, ...data }),
       signal: controller.signal,
       keepalive,
     });

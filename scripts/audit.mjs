@@ -8,7 +8,7 @@ const res = await fetch("http://127.0.0.1:5173/api", {
     "content-type": "application/json",
     origin: "http://127.0.0.1:5173",
   },
-  body: JSON.stringify({ action: "open", device: "f".repeat(32) }),
+  body: JSON.stringify({ action: "open" }),
 });
 if (!res.ok) throw Error("Start local preview first");
 const opening = await res.json();

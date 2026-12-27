@@ -37,7 +37,10 @@ def identity(raw):
             raise Error("Откройте приложение заново в Telegram", 401)
         u = json.loads(fields["user"])
         username = u.get("username", "")
-        return int(u["id"]), " ".join([u["first_name"], u.get("last_name", "")]).strip(), username
+        name = " ".join([u["first_name"], u.get("last_name", "")]).strip()
+        # Derive a stable, non-authenticating identifier from the verified launch.
+        session_key = hashlib.sha256(digest.encode()).hexdigest()
+        return int(u["id"]), name, username, session_key, int(fields["auth_date"])
     except (KeyError, ValueError, TypeError):
         raise Error("Не удалось проверить данные Telegram", 401)
 
@@ -128,7 +131,11 @@ def webhook(data, secret):
     if data == {"probe": "readiness"}:
         # No user impersonation or test messages. Check the same services used by the app.
         with database() as (sql, _):
-            sql("SELECT 1 FROM members LIMIT 1")
+            # Confirm the transition without returning any member data.
+            if sql("""SELECT 1 FROM members old
+                LEFT JOIN memberships m ON m.uid=old.uid
+                WHERE m.uid IS NULL LIMIT 1""").fetchone():
+                raise Error("Не все аккаунты перенесены", 503)
         return {"ok": True, "bot": bot("getMe")["username"], "url": os.environ["APP_URL"],
                 "admin": admin(), "count": len(recipes())}
     cb = data.get("callback_query", {})
@@ -210,21 +217,19 @@ def history(sql, uid=None):
 def dispatch(p, local=False):
     action = p.get("action")
     if local and not os.getenv("VERCEL"):
-        uid, name, username = admin(), "Бармен", ""
+        uid, name, username, session_key, launched = admin(), "Бармен", "", "preview", 0
     else:
-        uid, name, username = identity(p.get("initData"))
-    device = p.get("device")
-    if not isinstance(device, str) or not re.fullmatch("[a-f0-9]{32,64}", device):
-        raise Error("Не удалось узнать устройство")
-    device = hashlib.sha256(device.encode()).hexdigest()
+        uid, name, username, session_key, launched = identity(p.get("initData"))
     owner = uid == admin()
     now = int(time.time())
     with database(local) as (sql, lock):
-        state, row = ("ok", None) if owner else current(sql, lock, uid, device, username, action)
+        state, row = ("ok", None) if owner else current(sql, lock, uid, session_key, launched, username, action)
         if row:
             name = row["name"]
-        if action == "request" and state not in ("ok", "banned"):
-            submission = request_access(sql, uid, device, p.get("name"), username, row, now)
+        if action == "request" and state == "ok":
+            action = "open"
+        if action == "request" and state in ("new", "waiting", "denied"):
+            submission = request_access(sql, uid, p.get("name"), username, row, now)
             if submission is None:
                 return dict(state="waiting", name=name, retryAt=row["created"] + 60)
         elif state != "ok":
@@ -234,14 +239,14 @@ def dispatch(p, local=False):
         elif action == "session":
             return {"state": "ok"}
         elif action == "open":
-            # A lost pagehide request must not leave the last test active.
-            sql("UPDATE attempts SET status='interrupted' WHERE uid=? AND device=? AND status='active'", uid, device)
+            # The legacy attempts.device column now identifies a signed launch, never a permission.
+            sql("UPDATE attempts SET status='interrupted' WHERE uid=? AND device=? AND status='active'", uid, session_key)
         elif action in ("admin", "decide", "export", "add"):
             if not owner:
                 raise Error("Только для администратора", 403)
             if action == "add":
                 add_member(sql, lock, admin(), p)
-            if action == "decide" and not moderate(sql, lock, admin(), p["id"], p["state"]):
+            if action == "decide" and not moderate(sql, lock, admin(), p["id"], p["state"], session_id=p.get("sessionId")):
                 raise Error("Заявка изменилась. Обновите список.", 409)
             sql("UPDATE attempts SET status='interrupted' WHERE status='active' AND deadline<?", now-60)
             rows = history(sql)
@@ -255,7 +260,7 @@ def dispatch(p, local=False):
         elif action == "history":
             return {"results": history(sql, uid)}
         elif action in ("answer", "stop"):
-            row = sql("SELECT * FROM attempts WHERE id=? AND uid=? AND device=?" + lock, p["id"], uid, device).fetchone()
+            row = sql("SELECT * FROM attempts WHERE id=? AND uid=? AND device=?" + lock, p["id"], uid, session_key).fetchone()
             if not row or row["status"] != "active":
                 raise Error("Попытка уже закончилась", 409)
             a = dict(row)
@@ -304,11 +309,11 @@ def dispatch(p, local=False):
                     version=hashlib.sha256(json.dumps(menu,ensure_ascii=False).encode()).hexdigest())
     questions = make_questions(menu, p.get("category"))
     started = int(time.time())
-    a = dict(id=secrets.token_hex(12), uid=uid, device=device, name=name, started=started,
+    a = dict(id=secrets.token_hex(12), uid=uid, device=session_key, name=name, started=started,
              deadline=started+LIMIT, status="active", score=0, total=len(questions),
              step=0, questions=json.dumps(questions), errors="[]")
     with database(local) as (sql, lock):
-        if not owner and not sql("SELECT id FROM members WHERE uid=? AND device=? AND state='ok'" + lock, uid, device).fetchone():
+        if not owner and current(sql, lock, uid, session_key, launched, username, "start")[0] != "ok":
             raise Error("Доступ отозван", 403)
         sql("UPDATE attempts SET status='interrupted' WHERE uid=? AND status='active'", uid)
         sql("INSERT INTO attempts VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", *a.values())

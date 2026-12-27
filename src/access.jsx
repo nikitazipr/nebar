@@ -5,7 +5,6 @@ import { Modal, Icon, Notice } from "./ui";
 const labels = {
   waiting: "Ждёт решения",
   denied: "Отклонено",
-  kicked: "Сессия завершена",
   invited: "До первого входа",
   ok: "Доступ открыт",
   banned: "Заблокирован",
@@ -19,7 +18,7 @@ const changes = {
   ],
   kick: [
     "Завершить сессию?",
-    "Доступ с этого устройства закроется. Для следующего входа нужна новая заявка.",
+    "Выбранная сессия закроется. Пользователь сможет снова открыть книгу без новой заявки.",
     "Завершить сессию",
   ],
   cancel: [
@@ -71,8 +70,8 @@ function ManualAccess({ close, load, busy, issue }) {
           />
         </label>
         <small id="id-help">
-          Команда /id в боте покажет номер. Доступ получит первое устройство, с
-          которого этот аккаунт откроет книгу.
+          Команда /id в боте покажет номер. Этот аккаунт получит доступ на всех
+          устройствах.
         </small>
         <Notice error={issue} />
         <button className="primary" disabled={busy}>
@@ -87,15 +86,25 @@ export function Members({ members, load, busy, issue, clear }) {
   const [dialog, show] = useState(null);
   function open(kind, member) {
     clear("");
-    show({ kind, member });
+    show({
+      kind,
+      member,
+      sessionId: kind === "kick" ? member.sessions[0].id : undefined,
+    });
   }
   function close() {
     clear("");
     show(null);
   }
   async function confirm() {
-    const state = dialog.kind === "cancel" ? "kick" : dialog.kind;
-    if (await load("decide", { id: dialog.member.id, state })) close();
+    if (
+      await load("decide", {
+        id: dialog.member.id,
+        state: dialog.kind,
+        sessionId: dialog.sessionId,
+      })
+    )
+      close();
   }
   const action = changes[dialog?.kind];
   return (
@@ -148,7 +157,7 @@ export function Members({ members, load, busy, issue, clear }) {
                     Отклонить
                   </button>
                 )}
-                {["waiting", "denied", "kicked"].includes(m.state) && (
+                {["waiting", "denied"].includes(m.state) && (
                   <button
                     className="primary"
                     disabled={busy}
@@ -157,7 +166,7 @@ export function Members({ members, load, busy, issue, clear }) {
                     Одобрить
                   </button>
                 )}
-                {m.state === "ok" && (
+                {m.state === "ok" && m.sessions?.length > 0 && (
                   <button disabled={busy} onClick={() => open("kick", m)}>
                     <LogOut />
                     Завершить сессию
@@ -190,6 +199,24 @@ export function Members({ members, load, busy, issue, clear }) {
               {dialog.member.name} · ID {dialog.member.uid}
             </strong>
             <p>{action[1]}</p>
+            {dialog.kind === "kick" && (
+              <label className="session-picker">
+                Время входа
+                <select
+                  value={dialog.sessionId}
+                  onChange={(e) =>
+                    show({ ...dialog, sessionId: e.target.value })
+                  }
+                >
+                  {dialog.member.sessions.map((entry, i) => (
+                    <option value={entry.id} key={entry.id}>
+                      {new Date(entry.started * 1000).toLocaleString("ru")} · №
+                      {i + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <Notice error={issue} />
             <button className="primary" disabled={busy} onClick={confirm}>
               {action[2]}

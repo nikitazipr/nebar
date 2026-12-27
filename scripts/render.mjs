@@ -15,7 +15,7 @@ const variants = await page.evaluate(async () => {
   const res = await fetch("/api", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "open", device: "f".repeat(32) }),
+    body: JSON.stringify({ action: "open" }),
   });
   return (await res.json()).recipes.map((r) => ({ name: r.name, cat: r.cat }));
 });

@@ -27,11 +27,16 @@ try {
       name: "Иван Тестов",
       username: "example_user",
       state: "ok",
+      sessions: [
+        { id: "a", started: 1790000010 },
+        { id: "b", started: 1790000000 },
+      ],
       created: 1790000000,
     };
   let submitted = false;
   await p.route("**/api", async (route) => {
     const data = route.request().postDataJSON();
+    assert(!("device" in data));
     const send = (json, status = 200) => route.fulfill({ json, status });
     if (data.action === "open") {
       if (state === "ok")
@@ -64,15 +69,27 @@ try {
       };
     }
     if (data.action === "decide") {
-      member.state = {
-        kick: "kicked",
-        ban: "banned",
-        unban: "denied",
-        ok: "ok",
-      }[data.state];
+      if (data.state === "kick") {
+        assert.equal(data.sessionId, "b");
+        member.sessions = member.sessions.filter(
+          (x) => x.id !== data.sessionId,
+        );
+      } else
+        member.state = {
+          ban: "banned",
+          unban: "denied",
+          ok: "ok",
+        }[data.state];
     }
     return send({ members: [member], common: [], results: [] });
   });
+  await p.addInitScript(() =>
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new Error("disabled");
+      },
+    }),
+  );
   await p.goto("http://127.0.0.1:5173/");
   await click("Управление доступом");
   await p.getByText("@example_user").waitFor();
@@ -87,11 +104,17 @@ try {
   }
   await p.setViewportSize({ width: 360, height: 810 });
   await click("Завершить сессию");
+  await p.getByLabel("Время входа").selectOption("b");
+  await shot("kick");
   await p
     .getByRole("dialog", { name: "Завершить сессию?" })
     .getByRole("button", { name: "Завершить сессию" })
     .click();
-  await p.getByText("Сессия завершена").waitFor();
+  await p
+    .getByRole("dialog", { name: "Завершить сессию?" })
+    .waitFor({ state: "hidden" });
+  assert.equal(member.sessions.length, 1);
+  await p.getByText("Доступ открыт").waitFor();
   await click("Заблокировать · Иван Тестов");
   await click("Заблокировать");
   await p.getByText("Заблокирован", { exact: true }).waitFor();
@@ -112,6 +135,9 @@ try {
   state = "kicked";
   await p.evaluate(() => window.dispatchEvent(new Event("focus")));
   await p.getByRole("heading", { name: "Сессия завершена" }).waitFor();
+  assert.equal(await p.locator("form").count(), 0);
+  state = "denied";
+  await p.reload();
   await click("Запросить снова");
   await p.getByText("Заявка отправлена").waitFor();
   assert(submitted);

@@ -1273,3 +1273,14 @@ dialog .result {
     padding-inline: var(--s);
   }
 }
+.session-picker {
+  display: grid;
+  gap: var(--s);
+  margin-bottom: var(--l);
+}
+.session-picker select {
+  background: var(--paper);
+  min-width: 0;
+  font-size: 16px;
+  appearance: auto;
+}

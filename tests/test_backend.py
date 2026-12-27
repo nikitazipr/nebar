@@ -16,8 +16,8 @@ HEADER = ["Категория","Название","Ингредиенты","Ме
 ROWS = [HEADER] + [["Чаи", f"Чай {i}", f"Сироп {i} - {i}.25 мл\nЧай Сенча- 7 г", "", "", "", "", "", "да"] for i in range(1,12)]
 
 
-def signed(uid, dated=None, username=""):
-    fields = {"auth_date": str(dated or int(time.time())), "user":json.dumps({"id":uid,"first_name":"Test","username":username}), "query_id":"123"}
+def signed(uid, dated=None, username="", query="123"):
+    fields = {"auth_date": str(dated or int(time.time())), "user":json.dumps({"id":uid,"first_name":"Test","username":username}), "query_id":query}
     payload = "\n".join(f"{k}={v}" for k,v in sorted(fields.items())).encode()
     secret = hmac.new(b"WebAppData",b"mock",hashlib.sha256).digest()
     return urlencode({**fields,"hash":hmac.new(secret,payload,hashlib.sha256).hexdigest()})
@@ -30,10 +30,11 @@ class Tests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, {"APP_URL":"https://example.org","ADMIN_ID":str(OWNER),"BOT_TOKEN":"mock","WEBHOOK_SECRET":"expected"}, clear=True))
         self.enterContext(patch.object(core,"LOCAL",Path(folder.name)))
         self.data=self.enterContext(patch.object(core,"recipes",return_value=menu.parse(ROWS)))
+        self.launched = int(time.time())
         self.notify=self.enterContext(patch.object(core,"bot"))
 
     def send(self, action, uid=OWNER, device="a"*32, **extra):
-        return core.dispatch(dict(action=action,initData=signed(uid),device=device,**extra))
+        return core.dispatch(dict(action=action,initData=signed(uid,self.launched,query=device),device=device,**extra))
 
     def test_identity(self):
         self.assertEqual(core.identity(signed(34))[0],34)
@@ -62,7 +63,7 @@ class Tests(unittest.TestCase):
         self.assertIn("recipes",self.send("open",20))
         with self.assertRaises(core.Error):
             self.send("admin",20)
-        self.assertEqual(self.send("open",20,"b"*32)["state"],"new")
+        self.assertEqual(self.send("open",20,"b"*32)["state"],"ok")
         self.assertEqual(self.send("open",21)["state"],"new")
         self.send("decide",id=mid,state="denied")
         core.webhook(cb,"expected")
@@ -81,7 +82,7 @@ class Tests(unittest.TestCase):
         core.dispatch(payload)
         self.notify.assert_called_once()
         with core.database() as (sql,_):
-            sql("UPDATE members SET created=created-61")
+            sql("UPDATE memberships SET created=created-61")
         core.dispatch(payload)
         self.assertEqual(self.notify.call_count,2)
         mid=self.send("admin")["members"][0]["id"]
@@ -99,20 +100,27 @@ class Tests(unittest.TestCase):
         invite=self.send("add",telegramId="20",name="Иван Тест")["members"][0]
         self.assertEqual(invite["state"],"invited")
         self.assertEqual(self.send("open",20)["name"],"Иван Тест")
-        self.assertEqual(self.send("open",20,"b"*32)["state"],"new")
+        self.assertEqual(self.send("open",20,"b"*32)["state"],"ok")
         with self.assertRaises(core.Error):
             self.send("add",20,telegramId=21,name="Тест")
-        self.send("request",20,"b"*32,name="Тест")
-        mid=next(m["id"] for m in self.send("admin")["members"] if m["state"]=="waiting")
-        self.send("decide",id=mid,state="ok")
+        mid=invite["id"]
+        self.assertEqual(len(self.send("admin")["members"]),1)
         self.send("start",20)
-        self.send("decide",id=invite["id"],state="kick")
+        launch=signed(20,self.launched,query="a"*32)
+        target=core.identity(launch)[3]
+        with self.assertRaises(core.Error):
+            self.send("decide",id=mid,state="kick",sessionId="unknown")
+        self.send("decide",id=mid,state="kick",sessionId=target)
         self.assertEqual(self.send("open",20)["state"],"kicked")
         self.assertEqual(self.send("session",20,"b"*32)["state"],"ok")
         self.assertEqual(self.send("history",20,"b"*32)["results"][0]["status"],"interrupted")
         with self.assertRaises(core.Error):
             self.send("session",20)
-        self.assertEqual(self.send("request",20,name="Тест")["state"],"waiting")
+        self.assertEqual(self.send("request",20,name="Тест")["state"],"kicked")
+        self.assertEqual(core.dispatch(dict(action="open",initData=launch,device="f"*32))["state"],"kicked")
+        self.assertEqual(self.send("open",20,"c"*32)["state"],"ok")
+        self.assertEqual(self.send("admin")["members"][0]["state"],"ok")
+        self.notify.assert_not_called()
         self.send("decide",id=mid,state="ban")
         for device in ("a"*32,"b"*32,"c"*32):
             self.assertEqual(self.send("open",20,device)["state"],"banned")
@@ -122,6 +130,48 @@ class Tests(unittest.TestCase):
         self.send("decide",id=mid,state="unban")
         self.assertEqual(self.send("open",20)["state"],"denied")
         self.assertEqual(self.send("request",20,name="Тест")["state"],"waiting")
+
+    def test_grant_follows_signed_account_without_device(self):
+        first=signed(20,query="phone")
+        second=signed(20,query="desktop")
+        for launch in (first,second):
+            response=core.dispatch(dict(action="request",initData=launch,name="Иван Тест"))
+            self.assertEqual(response["state"],"waiting")
+        self.notify.assert_called_once()
+        member,=self.send("admin")["members"]
+        self.send("decide",id=member["id"],state="ok")
+        for launch in (first,second,signed(20,query="tablet")):
+            result=core.dispatch(dict(action="open",initData=launch))
+            self.assertEqual(result["state"],"ok")
+            self.assertEqual(result["name"],"Иван Тест")
+        self.assertEqual(self.send("request",20,name="Тест")["state"],"ok")
+        self.notify.assert_called_once()
+        self.assertEqual(core.dispatch(dict(action="open",initData=signed(21),uid=20))["state"],"new")
+        self.assertEqual(len(self.send("admin")["members"]),1)
+
+    def test_legacy_approvals(self):
+        from server.access import migrate_members
+        with core.database() as (sql,_):
+            for uid, states in [(20,["ok","denied","waiting"]), (21,["waiting","waiting"]),
+                                (22,["denied"]), (23,["ok","ok"]), (24,["invited"])]:
+                for n,state in enumerate(states):
+                    sql("INSERT INTO members VALUES (?,?,?,?,?,?)",str(uid)+"-"+str(n),uid,str(n),"Имя",state,100+n)
+            sql("INSERT INTO accounts(uid,banned) VALUES (23,1)")
+            migrate_members(sql)
+            migrate_members(sql)
+        admin=self.send("admin")["members"]
+        self.assertEqual(len(admin),5)
+        self.assertEqual(self.send("open",20)["state"],"ok")
+        self.assertEqual(self.send("open",21)["state"],"waiting")
+        self.assertEqual(self.send("open",22)["state"],"denied")
+        self.assertEqual(self.send("open",23)["state"],"banned")
+        self.assertEqual(self.send("open",24)["state"],"ok")
+        self.send("decide",id="20-0",state="denied")
+        self.assertEqual(self.send("open",20)["state"],"denied")
+        with self.assertRaises(core.Error):
+            self.send("decide",id="20-2",state="ok")
+        self.send("decide",id="21-1",state="ok")
+        self.assertEqual(self.send("open",21)["state"],"ok")
 
     def test_chat_access_and_callbacks(self):
         def chat(text, kind="private"):
