@@ -13,16 +13,13 @@ from urllib.parse import parse_qsl
 
 import requests
 
+from .access import (Error, init_access, current, request_access, add_member, moderate,
+                     member_list, chat_allowed)
+from .search import chat_response
 from .menu import LOCAL, recipes, export_results, credentials_json, snapshot, embedded_photo
 
 LIMIT = 20
 rng = random.SystemRandom()
-
-
-class Error(Exception):
-    def __init__(self, message, status=400):
-        super().__init__(message)
-        self.status = status
 
 
 def identity(raw):
@@ -39,7 +36,8 @@ def identity(raw):
         if not -30 <= time.time() - int(fields["auth_date"]) <= 3600:
             raise Error("Откройте приложение заново в Telegram", 401)
         u = json.loads(fields["user"])
-        return int(u["id"]), " ".join([u["first_name"], u.get("last_name", "")]).strip()
+        username = u.get("username", "")
+        return int(u["id"]), " ".join([u["first_name"], u.get("last_name", "")]).strip(), username
     except (KeyError, ValueError, TypeError):
         raise Error("Не удалось проверить данные Telegram", 401)
 
@@ -75,6 +73,7 @@ def database(preview=False):
               score INTEGER NOT NULL, total INTEGER NOT NULL, step INTEGER NOT NULL,
               questions TEXT NOT NULL, errors TEXT NOT NULL)""")
         sql("CREATE INDEX IF NOT EXISTS by_user ON attempts(uid, started)")
+        init_access(sql)
         yield sql, " FOR UPDATE" if pg else ""
         db.commit()
     except Exception:
@@ -98,15 +97,28 @@ def bot(method, **body):
 def notify(member):
     buttons = [{"text": label, "callback_data": state + ":" + member["id"]}
                for label, state in [("Одобрить", "ok"), ("Отклонить", "denied")]]
-    bot("sendMessage", chat_id=admin(), text=f"Доступ к ТТК\n{member['name']} · ID {member['uid']}",
-        reply_markup={"inline_keyboard": [buttons]})
+    username = "@" + member["username"] if member["username"] else "Юзернейм не указан"
+    bot("sendMessage", chat_id=admin(),
+        text=f"Заявка на доступ\n{member['name']}\n{username}\nTelegram ID {member['uid']}",
+        link_preview_options={"is_disabled": True}, reply_markup={"inline_keyboard": [buttons]})
 
 
-def decide(sql, mid, state, pending=False):
-    if state not in ("ok", "denied"):
-        raise Error("Недопустимый статус")
-    cond = " AND state='waiting'" if pending else ""
-    return sql("UPDATE members SET state=? WHERE id=?" + cond, state, mid).rowcount == 1
+def chat_search(uid, text="", rid=None):
+    keyboard = []
+    allowed = uid == admin()
+    if not allowed:
+        with database() as (sql, _):
+            allowed = chat_allowed(sql, uid)
+    if not allowed:
+        answer = "Поиск доступен после одобрения. Откройте книгу, чтобы проверить доступ."
+    else:
+        try:
+            answer, keyboard = chat_response(recipes(), text, rid)
+        except Exception:
+            answer = "Не удалось загрузить меню. Попробуйте ещё раз."
+    keyboard.append([{"text": "Открыть книгу", "web_app": {"url": os.environ["APP_URL"]}}])
+    bot("sendMessage", chat_id=uid, text=answer, protect_content=True,
+        link_preview_options={"is_disabled": True}, reply_markup={"inline_keyboard": keyboard})
 
 
 def webhook(data, secret):
@@ -120,19 +132,37 @@ def webhook(data, secret):
         return {"ok": True, "bot": bot("getMe")["username"], "url": os.environ["APP_URL"],
                 "admin": admin(), "count": len(recipes())}
     cb = data.get("callback_query", {})
-    if cb and cb["from"]["id"] == admin():
+    if cb and cb.get("data", "").startswith("drink:"):
+        uid = cb["from"]["id"]
+        chat = cb.get("message", {}).get("chat", {})
+        bot("answerCallbackQuery", callback_query_id=cb["id"])
+        if chat.get("type") == "private" and chat.get("id") == uid:
+            chat_search(uid, rid=cb["data"][6:])
+        return {"ok": True}
+    if cb and cb["from"]["id"] == admin() and cb.get("data","").startswith(("ok:", "denied:")):
         state, _, mid = cb.get("data", "").partition(":")
-        with database() as (sql, _):
-            changed = decide(sql, mid, state, pending=True)
+        with database() as (sql, lock):
+            changed = moderate(sql, lock, admin(), mid, state, pending=True)
         result = ("Доступ открыт" if state == "ok" else "Заявка отклонена") if changed else "Заявка уже обработана"
         bot("answerCallbackQuery", callback_query_id=cb["id"], text=result)
         if changed and "message" in cb:
             bot("editMessageText", chat_id=admin(), message_id=cb["message"]["message_id"],
                 text=cb["message"]["text"] + "\n" + result)
     msg = data.get("message", {})
-    if msg.get("chat", {}).get("type") == "private" and msg.get("text", "").split(" ", 1)[0] == "/start":
-        bot("sendMessage", chat_id=msg["chat"]["id"], text="Negorchit · Книга рецептов",
-            reply_markup={"inline_keyboard": [[{"text": "Открыть книгу", "web_app": {"url": os.environ["APP_URL"]}}]]})
+    text = msg.get("text", "").strip()
+    if msg.get("chat", {}).get("type") == "private" and text:
+        uid = msg["chat"]["id"]
+        if msg.get("from", {}).get("id", uid) != uid or msg.get("from", {}).get("is_bot"):
+            return {"ok": True}
+        command = text.split()[0].split("@")[0]
+        if command == "/id":
+            bot("sendMessage", chat_id=uid, text=f"Ваш Telegram ID — {uid}")
+        elif command in ("/start", "/help") or text.startswith("/"):
+            bot("sendMessage", chat_id=uid,
+                text="Negorchit · Книга рецептов\n\nОтправьте название напитка или его часть. Поиск работает после одобрения доступа.\n\nВаш Telegram ID — /id",
+                reply_markup={"inline_keyboard": [[{"text": "Открыть книгу", "web_app": {"url": os.environ["APP_URL"]}}]]})
+        else:
+            chat_search(uid, text)
     return {"ok": True}
 
 
@@ -180,9 +210,9 @@ def history(sql, uid=None):
 def dispatch(p, local=False):
     action = p.get("action")
     if local and not os.getenv("VERCEL"):
-        uid, name = admin(), "Бармен"
+        uid, name, username = admin(), "Бармен", ""
     else:
-        uid, name = identity(p.get("initData"))
+        uid, name, username = identity(p.get("initData"))
     device = p.get("device")
     if not isinstance(device, str) or not re.fullmatch("[a-f0-9]{32,64}", device):
         raise Error("Не удалось узнать устройство")
@@ -190,40 +220,37 @@ def dispatch(p, local=False):
     owner = uid == admin()
     now = int(time.time())
     with database(local) as (sql, lock):
-        row = sql("SELECT * FROM members WHERE uid=? AND device=?" + lock, uid, device).fetchone()
-        state = "ok" if owner else row["state"] if row else "new"
-        if not owner and row:
+        state, row = ("ok", None) if owner else current(sql, lock, uid, device, username, action)
+        if row:
             name = row["name"]
-        if action == "request" and state == "new":
-            requested = " ".join(str(p.get("name", "")).split())
-            if not 2 <= len(requested) <= 64:
-                raise Error("Укажите имя и фамилию")
-            if sql("SELECT count(*) AS n FROM members WHERE uid=? AND created>?", uid, now-86400).fetchone()["n"] >= 5:
-                raise Error("Слишком много заявок за сутки", 429)
-            mid = secrets.token_hex(10)
-            saved = sql("INSERT INTO members VALUES (?,?,?,?,?,?) ON CONFLICT(uid,device) DO NOTHING",
-                        mid, uid, device, requested, "waiting", now).rowcount
-
+        if action == "request" and state not in ("ok", "banned"):
+            submission = request_access(sql, uid, device, p.get("name"), username, row, now)
+            if submission is None:
+                return dict(state="waiting", name=name, retryAt=row["created"] + 60)
         elif state != "ok":
             if action in ("open", "request"):
-                return dict(state=state, name=name)
+                return dict(state=state, name=name, retryAt=row["created"]+60 if row else 0)
             raise Error("Доступ закрыт", 403)
+        elif action == "session":
+            return {"state": "ok"}
         elif action == "open":
             # A lost pagehide request must not leave the last test active.
             sql("UPDATE attempts SET status='interrupted' WHERE uid=? AND device=? AND status='active'", uid, device)
-        elif action in ("admin", "decide", "export"):
+        elif action in ("admin", "decide", "export", "add"):
             if not owner:
                 raise Error("Только для администратора", 403)
-            if action == "decide" and not decide(sql, p["id"], p["state"]):
-                raise Error("Заявка не найдена")
+            if action == "add":
+                add_member(sql, lock, admin(), p)
+            if action == "decide" and not moderate(sql, lock, admin(), p["id"], p["state"]):
+                raise Error("Заявка изменилась. Обновите список.", 409)
             sql("UPDATE attempts SET status='interrupted' WHERE status='active' AND deadline<?", now-60)
             rows = history(sql)
             if action == "export":
                 export_results(rows)
                 return {"count": len(rows)}
-            members = sql("SELECT id,uid,name,state,created FROM members ORDER BY created DESC").fetchall()
+            members = member_list(sql)
             counts = Counter(title for r in rows for title in r["errors"])
-            return dict(members=[dict(m) for m in members], results=rows, common=counts.most_common(10),
+            return dict(members=members, results=rows, common=counts.most_common(10),
                         canExport=bool(os.getenv("REPORT_SHEET_ID") and credentials_json()))
         elif action == "history":
             return {"results": history(sql, uid)}
@@ -253,13 +280,14 @@ def dispatch(p, local=False):
             return question(a)
         elif action not in ("start","sync","photo"):
             raise Error("Неизвестное действие")
-    if action == "request":
-        if saved:
+    if action == "request" and state != "ok":
+        result = dict(state="waiting", name=submission["name"], retryAt=now+60)
+        if not local:
             try:
-                notify(dict(id=mid, uid=uid, name=requested))
+                notify(submission)
             except Error:
-                return {"state": "waiting", "notice": "Заявка в списке администратора. Уведомление не доставлено."}
-        return {"state": "waiting"}
+                result["notice"] = "Заявка сохранена. Уведомление не доставлено."
+        return result
     if action == "sync":
         _, menu, _, version = snapshot()
         if version == p.get("version"):

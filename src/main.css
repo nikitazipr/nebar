@@ -1200,3 +1200,76 @@ dialog .result {
     padding-inline: var(--s);
   }
 }
+.members-heading {
+  margin: var(--xl) 0 var(--m);
+  flex-wrap: wrap;
+}
+.member-form,
+.member-form label {
+  display: grid;
+  gap: var(--s);
+  min-width: 0;
+}
+.member-form {
+  gap: var(--l);
+}
+.member-form input {
+  background: var(--paper);
+  min-width: 0;
+  font-size: 17px;
+}
+.member-form small,
+.member small {
+  color: var(--sub);
+  font-size: 14px;
+}
+.member .line,
+.member-id,
+.member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s);
+}
+.member-id {
+  margin: var(--s) 0 var(--xs);
+  column-gap: var(--l);
+  font-size: 16px;
+}
+.member-id span:first-child {
+  color: var(--berry);
+}
+.member-actions {
+  margin-top: var(--l);
+}
+.member-actions button:not(.icon) {
+  min-height: 44px;
+  width: auto;
+  flex: 1 1 0;
+  padding: var(--s) var(--m);
+  font-size: 16px;
+}
+.add-member,
+.member-actions button:not(.icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s);
+}
+.member-confirm {
+  overflow-wrap: anywhere;
+}
+.member-confirm button {
+  width: 100%;
+}
+@media (max-width: 420px) {
+  dialog.wide .dialog-head h2 {
+    font-size: clamp(20px, 6vw, 24px);
+  }
+  .members-heading .add-member {
+    padding-inline: var(--m);
+    font-size: 16px;
+  }
+  .member-actions button:not(.icon) {
+    padding-inline: var(--s);
+  }
+}

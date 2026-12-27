@@ -16,8 +16,8 @@ HEADER = ["Категория","Название","Ингредиенты","Ме
 ROWS = [HEADER] + [["Чаи", f"Чай {i}", f"Сироп {i} - {i}.25 мл\nЧай Сенча- 7 г", "", "", "", "", "", "да"] for i in range(1,12)]
 
 
-def signed(uid, dated=None):
-    fields = {"auth_date": str(dated or int(time.time())), "user":json.dumps({"id":uid,"first_name":"Test"}), "query_id":"123"}
+def signed(uid, dated=None, username=""):
+    fields = {"auth_date": str(dated or int(time.time())), "user":json.dumps({"id":uid,"first_name":"Test","username":username}), "query_id":"123"}
     payload = "\n".join(f"{k}={v}" for k,v in sorted(fields.items())).encode()
     secret = hmac.new(b"WebAppData",b"mock",hashlib.sha256).digest()
     return urlencode({**fields,"hash":hmac.new(secret,payload,hashlib.sha256).hexdigest()})
@@ -27,7 +27,7 @@ class Tests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.enterContext(patch.dict(os.environ, {"ADMIN_ID":str(OWNER),"BOT_TOKEN":"mock","WEBHOOK_SECRET":"expected"}, clear=True))
+        self.enterContext(patch.dict(os.environ, {"APP_URL":"https://example.org","ADMIN_ID":str(OWNER),"BOT_TOKEN":"mock","WEBHOOK_SECRET":"expected"}, clear=True))
         self.enterContext(patch.object(core,"LOCAL",Path(folder.name)))
         self.data=self.enterContext(patch.object(core,"recipes",return_value=menu.parse(ROWS)))
         self.notify=self.enterContext(patch.object(core,"bot"))
@@ -67,6 +67,88 @@ class Tests(unittest.TestCase):
         self.send("decide",id=mid,state="denied")
         core.webhook(cb,"expected")
         self.assertEqual(self.send("open",20)["state"],"denied")
+
+    def test_signed_username_and_repeat(self):
+        payload = dict(action="request", initData=signed(20, username="real_account"), device="a"*32,
+                       name="Кира Тест", username="fake")
+        core.dispatch(payload)
+        message = self.notify.call_args.kwargs["text"]
+        self.assertIn("Кира Тест", message)
+        self.assertIn("@real_account", message)
+        self.assertNotIn("fake", message)
+        old = self.send("admin")["members"][0]
+        self.assertEqual(old["username"],"real_account")
+        core.dispatch(payload)
+        self.notify.assert_called_once()
+        with core.database() as (sql,_):
+            sql("UPDATE members SET created=created-61")
+        core.dispatch(payload)
+        self.assertEqual(self.notify.call_count,2)
+        mid=self.send("admin")["members"][0]["id"]
+        self.assertNotEqual(old["id"],mid)
+        core.webhook(dict(callback_query={"id":"old","from":{"id":OWNER},"data":"ok:"+old["id"]}),"expected")
+        self.assertEqual(self.send("open",20)["state"],"waiting")
+        self.send("decide",id=mid,state="denied")
+        self.assertEqual(self.send("request",20,name="Новое имя")["state"],"waiting")
+        self.assertIn("Юзернейм не указан",self.notify.call_args.kwargs["text"])
+
+    def test_add_kick_ban(self):
+        for target in (OWNER,0,-1,2**52,"@user","bad"):
+            with self.assertRaises(core.Error):
+                self.send("add",telegramId=target,name="Тест")
+        invite=self.send("add",telegramId="20",name="Иван Тест")["members"][0]
+        self.assertEqual(invite["state"],"invited")
+        self.assertEqual(self.send("open",20)["name"],"Иван Тест")
+        self.assertEqual(self.send("open",20,"b"*32)["state"],"new")
+        with self.assertRaises(core.Error):
+            self.send("add",20,telegramId=21,name="Тест")
+        self.send("request",20,"b"*32,name="Тест")
+        mid=next(m["id"] for m in self.send("admin")["members"] if m["state"]=="waiting")
+        self.send("decide",id=mid,state="ok")
+        self.send("start",20)
+        self.send("decide",id=invite["id"],state="kick")
+        self.assertEqual(self.send("open",20)["state"],"kicked")
+        self.assertEqual(self.send("session",20,"b"*32)["state"],"ok")
+        self.assertEqual(self.send("history",20,"b"*32)["results"][0]["status"],"interrupted")
+        with self.assertRaises(core.Error):
+            self.send("session",20)
+        self.assertEqual(self.send("request",20,name="Тест")["state"],"waiting")
+        self.send("decide",id=mid,state="ban")
+        for device in ("a"*32,"b"*32,"c"*32):
+            self.assertEqual(self.send("open",20,device)["state"],"banned")
+            self.assertEqual(self.send("request",20,device,name="Тест")["state"],"banned")
+        with self.assertRaises(core.Error):
+            self.send("add",telegramId=20,name="Тест")
+        self.send("decide",id=mid,state="unban")
+        self.assertEqual(self.send("open",20)["state"],"denied")
+        self.assertEqual(self.send("request",20,name="Тест")["state"],"waiting")
+
+    def test_chat_access_and_callbacks(self):
+        def chat(text, kind="private"):
+            core.webhook({"message":{"text":text,"chat":{"type":kind,"id":20},"from":{"id":20}}},"expected")
+        chat("Чай", "group")
+        self.notify.assert_not_called()
+        chat("/id")
+        self.assertIn("20",self.notify.call_args.kwargs["text"])
+        chat("Чай")
+        self.data.assert_not_called()
+        mid = self.send("add",telegramId=20,name="Тест")["members"][0]["id"]
+        chat("  ЧАЙ 1 ")
+        self.assertIn("1.25 мл",self.notify.call_args.kwargs["text"])
+        chat("ча")
+        choices=self.notify.call_args.kwargs["reply_markup"]["inline_keyboard"]
+        self.assertEqual(len(choices),9)
+        cb={"callback_query":{"id":"hit","from":{"id":20},"message":{"chat":{"type":"private","id":20}},
+                              "data":choices[0][0]["callback_data"]}}
+        core.webhook(cb,"expected")
+        self.assertIn("Состав",self.notify.call_args.kwargs["text"])
+        chat("несуществующий")
+        self.assertIn("Ничего",self.notify.call_args.kwargs["text"])
+        self.send("decide",id=mid,state="ban")
+        self.data.reset_mock()
+        core.webhook(cb,"expected")
+        chat("чай")
+        self.data.assert_not_called()
 
     def test_quiz(self):
         q=self.send("start")

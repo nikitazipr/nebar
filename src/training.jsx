@@ -1,3 +1,4 @@
+import { Members } from "./access";
 import React, { useEffect, useState, useRef } from "react";
 import { RotateCcw, Timer } from "lucide-react";
 import { Photo } from "./photos";
@@ -378,7 +379,6 @@ export function Admin() {
   const [data, set] = useState(null),
     [issue, fail] = useState(""),
     [tab, choose] = useState(0),
-    [member, ask] = useState(null),
     [busy, wait] = useState(false);
   async function load(action = "admin", params = {}) {
     wait(true);
@@ -387,11 +387,11 @@ export function Admin() {
       const d = await api(action, params);
       if (action === "export") fail("Выгружено попыток — " + d.count);
       else set(d);
+      return true;
     } catch (e) {
       fail(e.message);
     } finally {
       wait(false);
-      ask(null);
     }
   }
   useEffect(() => {
@@ -406,60 +406,15 @@ export function Admin() {
           </button>
         ))}
       </div>
-      <Notice error={issue} />
+      {(!data || tab !== 0) && <Notice error={issue} />}
       {data && tab === 0 && (
-        <>
-          {!data.members.length && <p>Заявок пока нет</p>}
-          {data.members.map((m) => (
-            <div className="result" key={m.id}>
-              <div className="line">
-                <strong>{m.name}</strong>
-                <small>
-                  {
-                    {
-                      waiting: "Ждёт решения",
-                      denied: "Закрыт",
-                      ok: "Одобрен",
-                    }[m.state]
-                  }
-                </small>
-              </div>
-              <p>
-                ID {m.uid} · {new Date(m.created * 1000).toLocaleString("ru")}
-              </p>
-              <div className="choice">
-                {m.state !== "denied" && (
-                  <button disabled={busy} onClick={() => ask(m)}>
-                    {m.state === "ok" ? "Отозвать" : "Отклонить"}
-                  </button>
-                )}
-                {m.state !== "ok" && (
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() => load("decide", { id: m.id, state: "ok" })}
-                  >
-                    Одобрить
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </>
-      )}
-      {member && (
-        <Modal title="Закрыть доступ?" close={() => ask(null)}>
-          <p>
-            {member.name} больше не сможет открыть книгу на этом устройстве.
-          </p>
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() => load("decide", { id: member.id, state: "denied" })}
-          >
-            Закрыть доступ
-          </button>
-        </Modal>
+        <Members
+          members={data.members}
+          load={load}
+          busy={busy}
+          issue={issue}
+          clear={fail}
+        />
       )}
       {data && tab === 1 && (
         <>

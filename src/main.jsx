@@ -62,14 +62,18 @@ function Gate({ session, setSession, reload, error }) {
       <div className="gate-art">
         <Model />
       </div>
-      {state === "new" ? (
+      {["new", "denied", "kicked", "retry"].includes(state) ? (
         <AccessRequest session={session} setSession={setSession} />
       ) : state === "external" ? (
         <a className="primary" href="https://t.me/ngbartenderbot?start=book">
           Открыть книгу в Telegram
         </a>
       ) : state ? (
-        <AccessStatus session={session} reload={reload} />
+        <AccessStatus
+          session={session}
+          reload={reload}
+          retry={() => setSession({ ...session, state: "retry" })}
+        />
       ) : error ? (
         <Notice error={error} again={reload} />
       ) : (
@@ -293,14 +297,16 @@ function Book({ user, refresh, setUser }) {
     [testing, setTesting] = useState(false);
   const [outdated, warn] = useState(false);
   useEffect(() => {
-    if (testing || location.protocol === "file:") return;
+    if (location.protocol === "file:") return;
     let cancelled = false,
       busy = false;
     async function sync() {
       if (document.hidden || busy || cancelled) return;
       busy = true;
       try {
-        const result = await api("sync", { version: user.version });
+        const result = testing
+          ? await api("session")
+          : await api("sync", { version: user.version });
         if (cancelled) return;
         warn(false);
         if (result.recipes)
@@ -430,8 +436,10 @@ export default function App() {
   }
   useEffect(() => {
     boot();
-    const locked = (e) =>
-      set({ state: e.detail === 401 ? "external" : "denied" });
+    const locked = (e) => {
+      if (e.detail === 401) set({ state: "external" });
+      else boot();
+    };
     window.addEventListener("locked", locked);
     return () => window.removeEventListener("locked", locked);
   }, []);
@@ -461,7 +469,13 @@ function AccessRequest({ session, setSession }) {
   }
   return (
     <form onSubmit={submit}>
-      <h1>Доступ к рецептам</h1>
+      <h1>
+        {{
+          denied: "Заявка отклонена",
+          kicked: "Сессия завершена",
+          retry: "Повторная заявка",
+        }[session.state] || "Доступ к рецептам"}
+      </h1>
       <label>
         Имя и фамилия
         <input
@@ -474,18 +488,32 @@ function AccessRequest({ session, setSession }) {
         />
       </label>
       <button className="primary" disabled={busy}>
-        {busy ? "Отправляем…" : "Запросить доступ"}
+        {busy
+          ? "Отправляем…"
+          : session.state === "new"
+            ? "Запросить доступ"
+            : "Запросить снова"}
       </button>
       <Notice error={issue} />
     </form>
   );
 }
 
-function AccessStatus({ session, reload }) {
+function AccessStatus({ session, reload, retry }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setReady(true),
+      Math.max(0, (session.retryAt || 0) * 1000 - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [session.retryAt]);
   const { state } = session;
   return (
     <section className="access-status" role="status">
-      <h1>{state === "waiting" ? "Заявка отправлена" : "Доступ закрыт"}</h1>
+      <h1>
+        {state === "waiting" ? "Заявка отправлена" : "Доступ заблокирован"}
+      </h1>
       <p>
         {session.notice ||
           (state === "waiting"
@@ -495,6 +523,11 @@ function AccessStatus({ session, reload }) {
       <button className="primary" onClick={reload}>
         Проверить доступ
       </button>
+      {state === "waiting" && ready && (
+        <button className="plain" onClick={retry}>
+          Запросить снова
+        </button>
+      )}
     </section>
   );
 }

@@ -31,7 +31,7 @@ export function Modal({ title, close, children, wide = false }) {
   const ref = useRef(null),
     closing = useRef(false);
   function dismiss() {
-    if (closing.current) return;
+    if (closing.current || ref.current.querySelector("dialog[open]")) return;
     closing.current = true;
     const el = ref.current;
     el.classList.add("closing");
