@@ -58,11 +58,13 @@ try {
   );
   await click("Избранное");
   if (!initiallySaved) await toggle();
-  await click("Рассмотреть в 3D");
-  await page.getByRole("dialog").waitFor();
-  await shot("zoom");
+  assert.equal(await button("Рассмотреть в 3D").count(), 0);
+  await page.locator(".detail .stage canvas").waitFor();
+  await page.locator(".detail .ingredient-step").first().click();
+  await page.locator(".detail .ingredient-tip").waitFor();
+  await shot("desktop-step");
   await page.keyboard.press("Escape");
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.locator(".detail .ingredient-tip").waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("phone");
   await page.locator(".open").first().click();

@@ -236,8 +236,12 @@ class Tests(unittest.TestCase):
     def test_bot_start(self):
         with patch.dict(os.environ, {"APP_URL":"https://example.org"}):
             core.webhook({"message":{"text":"/start book","chat":{"type":"private","id":5}}},"expected")
-            button=self.notify.call_args.kwargs["reply_markup"]["inline_keyboard"][0][0]
-            self.assertEqual(button["web_app"]["url"], "https://example.org")
+            markup = self.notify.call_args.kwargs["reply_markup"]
+            self.assertTrue(markup["is_persistent"])
+            self.assertFalse(markup["one_time_keyboard"])
+            self.assertTrue(markup["resize_keyboard"])
+            self.assertNotIn("inline_keyboard", markup)
+            self.assertEqual(len(markup["keyboard"]), 2)
 
     def test_chat_menu_and_library(self):
         def message(text):
@@ -252,10 +256,15 @@ class Tests(unittest.TestCase):
         def buttons(result):
             return [button for row in result["reply_markup"]["inline_keyboard"] for button in row]
 
-        home={b["text"]:b for b in buttons(message("/menu"))}
-        self.assertEqual(home["Полезное"]["url"],"https://onclinic.kz/proktologiya")
-        for label in ("Избранное","Недавние","Случайный напиток","Поиск","Мой ID"):
-            self.assertIn(label,home)
+        home = message("/menu")["reply_markup"]
+        for row in home["keyboard"]:
+            self.assertEqual(len(row), 3)
+        labels = [b["text"] for row in home["keyboard"] for b in row]
+        self.assertEqual(labels, ["Избранное", "Поиск", "Недавние", "Случайный", "Мой ID", "Полезное"])
+        self.assertEqual(buttons(message("Полезное"))[0]["url"], "https://onclinic.kz/proktologiya")
+        for result in (callback("menu:home"), message("Меню"), message("Мой ID"), message("Поиск")):
+            self.assertEqual(result["reply_markup"], home)
+        self.assertIn("закрыт", message("Избранное")["text"])
         self.assertIn("Пришлите",callback("menu:search")["text"])
         self.assertIn("закрыт",callback("menu:recent")["text"])
         self.data.assert_not_called()
@@ -273,6 +282,10 @@ class Tests(unittest.TestCase):
         with patch.object(core,"snapshot",return_value=(0,self.data.return_value,{},"new")):
             self.assertEqual(self.send("sync",20,version="old")["favorites"],[rid])
         self.assertIn("Состав",message("/random")["text"])
+        self.assertEqual(buttons(message("Избранное"))[0]["callback_data"],"drink:"+rid)
+        self.assertIn("Состав",message("Случайный")["text"])
+        self.assertIn("drink:",buttons(message("Недавние"))[0]["callback_data"])
+        self.assertEqual(buttons(message("Недавние"))[-1]["web_app"]["url"], "https://example.org")
         self.assertEqual(self.send("open")["favorites"],[])
         self.send("decide",id=key,state="ban")
         self.assertIn("закрыт",callback("menu:favorites")["text"])

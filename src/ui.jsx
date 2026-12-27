@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Heart, X, ChevronDown, Expand } from "lucide-react";
+import { Heart, X, ChevronDown } from "lucide-react";
 import { IngredientBar, stepColor } from "./ingredients";
 import { Photo } from "./photos";
 import { look } from "./style.js";
@@ -236,32 +236,18 @@ export function Highlight({ text, terms }) {
   return parts;
 }
 export function Recipe({ r, book, terms = [] }) {
-  const [zoom, setZoom] = useState(false);
   return (
     <article className="recipe">
-      <div className={/^\S{8,11}$/u.test(r.name) ? "stage single" : "stage"}>
+      <div className="stage">
         <div className="recipe-name">
-          <h2 className={r.name.length <= 13 ? "short-title" : undefined}>
-            {r.name}
-          </h2>
-          <div className="actions">
-            <Favorite r={r} book={book} />
-            <Icon label="Рассмотреть в 3D" onClick={() => setZoom(true)}>
-              <Expand />
-            </Icon>
-          </div>
+          <h2>{r.name}</h2>
+          <Favorite r={r} book={book} />
         </div>
-        {!zoom && (
-          <Photo r={r} key={r.id + r.photo}>
-            <Model r={r} />
-          </Photo>
-        )}
+        <Photo r={r} key={r.id + r.photo}>
+          <Model r={r} />
+        </Photo>
       </div>
       <div className="composition">
-        <div className="line">
-          <h3>Состав</h3>
-          <span>На 1 порцию</span>
-        </div>
         <Contents
           key={r.id + JSON.stringify(r.items)}
           steps
@@ -269,13 +255,6 @@ export function Recipe({ r, book, terms = [] }) {
           terms={terms}
         />
       </div>
-      {zoom && (
-        <Modal title={r.name} close={() => setZoom(false)} wide>
-          <div className="zoom">
-            <Model r={r} />
-          </div>
-        </Modal>
-      )}
     </article>
   );
 }

@@ -188,7 +188,6 @@ header {
 .user,
 nav,
 .line,
-.actions,
 .book-top,
 .search,
 .filters,
@@ -389,10 +388,9 @@ input::-webkit-search-cancel-button {
   scrollbar-width: none;
 }
 .stage,
-.zoom,
 .empty-art {
   background: radial-gradient(
-    ellipse at 67% 91%,
+    ellipse at var(--glow-x, 67%) 91%,
     #e0e58a 0%,
     #f8d7d9 22%,
     #f6bfd7 58%,
@@ -403,41 +401,25 @@ input::-webkit-search-cancel-button {
   overflow: hidden;
 }
 .stage {
-  display: grid;
-  grid-template-columns: 44% 56%;
-  align-items: center;
-  min-height: 288px;
+  --glow-x: 50%;
   border-radius: 28px;
-}
-.recipe-name {
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: var(--xx) 0 var(--xx) var(--xx);
-  z-index: 1;
-}
-
-.recipe-name h2 {
-  font-size: clamp(32px, 3.9vw, 60px);
-  line-height: 0.98;
-  overflow-wrap: anywhere;
-  margin: 0 0 var(--xl);
-}
-.stage.single {
-  grid-template-columns: 51% 49%;
   container-type: inline-size;
 }
-.stage.single h2 {
-  font-size: clamp(21px, 7.35cqw, 46px);
+.recipe-name {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s);
+  padding: var(--l) var(--xl) 0;
 }
-.recipe-name h2:lang(ru) {
+.recipe-name h2 {
+  padding-block: var(--xs);
+  font-size: clamp(24px, 7.5cqw, 40px);
+  line-height: 1.08;
+  overflow-wrap: anywhere;
   hyphens: auto;
 }
-.actions {
-  gap: var(--s);
-}
-.actions .icon {
+.recipe-name .icon {
   background: #fffcfdd9;
   color: var(--ink);
 }
@@ -468,10 +450,18 @@ input::-webkit-search-cancel-button {
 .model canvas:active {
   cursor: grabbing;
 }
-.stage .model {
-  height: clamp(280px, 34dvh, 380px);
-  align-self: center;
-  width: 100%;
+.stage .model,
+.stage .photo.large {
+  height: clamp(192px, min(56cqw, 31dvh), 312px);
+  min-height: 0;
+}
+.stage .model:before {
+  inset: 87% 0 0;
+  width: min(56%, 232px);
+  margin: auto;
+}
+.stage .photo.large .original {
+  object-fit: contain;
 }
 .composition {
   padding: var(--xl) var(--xx);
@@ -541,10 +531,6 @@ input::-webkit-search-cancel-button {
 }
 .empty-art {
   height: 440px;
-}
-.zoom {
-  height: min(62dvh, 540px);
-  border-radius: 24px;
 }
 dialog {
   padding: 0;
@@ -744,9 +730,6 @@ dialog .result {
   .catalog {
     gap: var(--xl);
   }
-  .recipe-name {
-    padding-left: var(--xl);
-  }
   .composition {
     padding: var(--xl);
   }
@@ -776,18 +759,6 @@ dialog .result {
   .catalog {
     gap: var(--l);
     grid-template-columns: minmax(340px, 0.9fr) minmax(0, 1.1fr);
-  }
-  .recipe-name h2 {
-    font-size: 36px;
-  }
-  .stage {
-    min-height: 216px;
-  }
-  .stage .model {
-    height: 228px;
-  }
-  .recipe-name {
-    padding: var(--l) 0 var(--l) var(--l);
   }
 }
 @media (max-width: 800px) {
@@ -900,16 +871,6 @@ dialog .result {
   .dialog-head {
     margin-bottom: var(--m);
   }
-  .stage {
-    border-radius: 20px;
-  }
-  .recipe-name h2 {
-    font-size: clamp(28px, 8.6vw, 40px);
-  }
-
-  .stage .model {
-    height: min(56vw, 280px);
-  }
   .items > div {
     padding: var(--m);
   }
@@ -940,9 +901,6 @@ dialog .result {
   }
   .items {
     font-size: 16px;
-  }
-  .stage {
-    min-height: 190px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1062,9 +1020,6 @@ dialog .result {
 .study .photo.large .original {
   object-fit: contain;
 }
-.stage:has(.photo.large) .recipe-name {
-  padding-right: var(--m);
-}
 :root[data-theme="dark"] {
   --paper: #210f1d;
   --white: #321b2b;
@@ -1093,7 +1048,7 @@ dialog .result {
   background: #393c21;
   color: #eef3bf;
 }
-:root[data-theme="dark"] .actions .icon {
+:root[data-theme="dark"] .recipe-name .icon {
   background: #241923dc;
 }
 :root[data-theme="dark"] .entry.selected {
@@ -1103,10 +1058,9 @@ dialog .result {
   color: #ffd6e8;
 }
 :root[data-theme="dark"] .stage,
-:root[data-theme="dark"] .zoom,
 :root[data-theme="dark"] .empty-art {
   background: radial-gradient(
-    ellipse at 67% 91%,
+    ellipse at var(--glow-x, 67%) 91%,
     #706139 0%,
     #683b44 22%,
     #552338 58%,
@@ -1300,94 +1254,110 @@ dialog .result {
 }
 .recipe-dialog .stage {
   border-radius: 0 0 32px 32px;
-  min-height: clamp(216px, 64vw, 300px);
-  grid-template-columns: 44% 56%;
 }
-.recipe-dialog .stage.single {
-  grid-template-columns: 48% 52%;
+.recipe-dialog .recipe-name {
+  padding: var(--m) var(--big) 0 var(--l);
 }
-.recipe-dialog .stage .recipe-name {
-  padding: var(--l) 0 var(--l) var(--l);
-}
-.recipe-dialog .stage .model {
-  margin-top: var(--gap);
-  height: clamp(180px, 54vw, 264px);
-}
-.recipe-dialog .stage .short-title {
-  width: max-content;
-  max-width: calc(100vw - 88px);
-  font-size: clamp(24px, 7.5vw, 36px);
-  line-height: 1.08;
-  pointer-events: none;
-}
-.composition:has(.ingredient-tip) > .line {
-  visibility: hidden;
+.recipe-dialog .recipe-name h2 {
+  padding-top: var(--s);
+  font-size: clamp(24px, 7.5cqw, 36px);
 }
 .recipe-dialog .composition {
   padding: var(--xl) var(--l) 0;
 }
 .ingredient-bar {
-  --tip-width: min(264px, 100%);
+  position: relative;
+  margin-inline: var(--m);
+}
+.ingredient-bar .line {
+  padding: 0;
+  margin-bottom: var(--l);
+}
+.ingredient-track {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  position: relative;
-  margin: var(--l) var(--m) 0;
-  gap: 2px;
+  overflow: hidden;
+  border-radius: 12px;
+  isolation: isolate;
 }
-.ingredient-bar .ingredient-step {
+.ingredient-track .ingredient-step {
   flex: 1 0 24px;
   min-width: 24px;
-  min-height: 36px;
+  min-height: 40px;
   background: var(--step);
   color: #301824;
   font-size: 15px;
   padding: var(--xs);
-  border-radius: 4px;
+  border-radius: 0;
 }
-.ingredient-step:first-of-type {
-  border-radius: 12px 4px 4px 12px;
+.ingredient-step + .ingredient-step {
+  box-shadow: inset 1px 0 #30182436;
 }
-.ingredient-step:last-of-type {
-  border-radius: 4px 12px 12px 4px;
+.ingredient-track .ingredient-step:active {
+  transform: none;
+  background: color-mix(in srgb, var(--step), white 44%);
 }
-.ingredient-step:only-of-type {
-  border-radius: 12px;
+.ingredient-step:focus-visible {
+  outline: 2px solid #38162c;
+  outline-offset: -4px;
 }
 .ingredient-step[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 2px #38162c;
-  outline: 2px solid var(--ink);
-  outline-offset: 0;
-  z-index: 1;
+  background: color-mix(in srgb, var(--step), white 32%);
+}
+.step-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--step-w);
+  height: var(--step-h);
+  transform: translate(var(--step-x), var(--step-y));
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 3px #38162c;
+  pointer-events: none;
+  transition: transform var(--change) var(--ease);
+  animation: fade var(--tap) var(--out);
 }
 @media (hover: hover) {
-  .ingredient-bar .ingredient-step:hover {
-    background: color-mix(in srgb, var(--step), white 28%);
+  .ingredient-track .ingredient-step:hover {
+    background: color-mix(in srgb, var(--step), white 24%);
   }
 }
 .ingredient-tip {
-  --start: clamp(
-    0px,
-    var(--anchor) - var(--tip-width) / 2,
-    100% - var(--tip-width)
-  );
   position: absolute;
   z-index: 3;
-  bottom: calc(100% - var(--row) + var(--m));
-  left: var(--start);
-  width: var(--tip-width);
+  bottom: calc(100% + var(--l));
+  left: 0;
+  width: min(264px, 100%);
+  transform: translateX(var(--tip-x));
+  transition: transform var(--change) var(--ease);
+  animation: fade var(--tap) var(--out);
+  border-radius: 16px;
+  color: var(--white);
+  background: var(--ink);
+  box-shadow: 0 4px 16px #16041124;
+  pointer-events: none;
+}
+.ingredient-value {
   display: flex;
   gap: var(--s);
   align-items: center;
   justify-content: space-between;
   padding: var(--m) var(--l);
-  border-radius: 16px;
-  color: var(--white);
-  background: var(--ink);
   font-size: 16px;
-  pointer-events: none;
   overflow-wrap: anywhere;
+  animation: appear var(--tap) var(--out);
 }
-.ingredient-tip b {
+.ingredient-value span:before {
+  content: "";
+  display: inline-block;
+  width: var(--s);
+  height: var(--s);
+  margin-right: var(--s);
+  border-radius: 50%;
+  background: var(--step);
+}
+.ingredient-value b {
   flex: none;
   max-width: 45%;
   text-align: right;
@@ -1396,11 +1366,16 @@ dialog .result {
   content: "";
   position: absolute;
   top: 100%;
-  left: clamp(var(--m), var(--arrow), 100% - var(--m));
-  transform: translate(-50%, -50%) rotate(45deg);
+  left: 0;
+  transform: translate(calc(var(--arrow) - 50%), -50%) rotate(45deg);
+  transition: transform var(--change) var(--ease);
   width: var(--m);
   height: var(--m);
   background: var(--ink);
+}
+.items.ordered > div {
+  border-radius: 12px;
+  transition: background-color var(--change) var(--out);
 }
 .items.ordered {
   margin-top: var(--s);

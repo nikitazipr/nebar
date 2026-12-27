@@ -61,6 +61,35 @@ try {
       assert.equal(cover.width, bounds.width);
       assert.equal(cover.y, bounds.y);
       assert(await modal.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
+      const heart = await modal.locator(".recipe-name .icon").boundingBox();
+      const close = await modal.locator(".dialog-head .icon").boundingBox();
+      const art = await modal
+        .locator(".stage .model, .stage > .photo")
+        .first()
+        .boundingBox();
+      assert(
+        heart.x + heart.width <= close.x && Math.abs(heart.y - close.y) < 1,
+      );
+      assert(Math.abs(art.x + art.width / 2 - bounds.x - bounds.width / 2) < 1);
+      assert.equal(
+        await modal.getByRole("button", { name: "Рассмотреть в 3D" }).count(),
+        0,
+      );
+      const title = bar.locator(".line");
+      const track = bar.locator(".ingredient-track");
+      const initialY = (await track.boundingBox()).y;
+      assert(
+        await steps.evaluateAll((nodes) =>
+          nodes.every(
+            (node, i) =>
+              !i ||
+              Math.abs(
+                nodes[i - 1].getBoundingClientRect().right -
+                  node.getBoundingClientRect().left,
+              ) < 1,
+          ),
+        ),
+      );
       const count = await steps.count();
       for (const i of width === 390
         ? Array.from({ length: count }, (_, i) => i)
@@ -81,12 +110,43 @@ try {
             b.x + b.width <= width &&
             b.y + b.height < a.y,
         );
+        const head = await title.boundingBox();
+        assert(
+          (await title.locator("h3").isVisible()) &&
+            (await title.locator("span").isVisible()),
+        );
+        assert(b.y + b.height <= head.y && head.y + head.height <= a.y);
+        assert(Math.abs((await track.boundingBox()).y - initialY) < 1);
+        const marker = await bar.locator(".step-indicator").boundingBox();
+        assert(
+          Math.abs(marker.x - a.x) < 1 && Math.abs(marker.width - a.width) < 1,
+        );
         if (width === 390 && i === 0) await capture("step-" + mode);
         await p.keyboard.press("Escape");
         await tip.waitFor({ state: "hidden" });
       }
       if (width === 420) await capture("cover-" + mode);
     }
+    await p.emulateMedia({ reducedMotion: "no-preference" });
+    await steps.first().click();
+    await steps.last().click();
+    const moving = bar.locator(".step-indicator");
+    assert(
+      await moving.evaluate((el) =>
+        el.getAnimations().some((a) => a.transitionProperty === "transform"),
+      ),
+    );
+    await moving.evaluate((el) =>
+      Promise.all(el.getAnimations().map((a) => a.finished)),
+    );
+    assert(
+      Math.abs(
+        (await moving.boundingBox()).x - (await steps.last().boundingBox()).x,
+      ) < 1,
+    );
+    await steps.last().click();
+    await bar.locator(".ingredient-tip").waitFor({ state: "hidden" });
+    await p.emulateMedia({ reducedMotion: "reduce" });
     await click("Закрыть");
     await modal.waitFor({ state: "hidden" });
   }

@@ -57,13 +57,22 @@ def book_button():
     return {"text": "Открыть книгу", "web_app": {"url": os.environ["APP_URL"]}}
 
 
+MENU_ROWS = (
+    (("Избранное", "favorites"), ("Поиск", "search"), ("Недавние", "recent")),
+    (("Случайный", "random"), ("Мой ID", "id"), ("Полезное", "useful")),
+)
+MENU_ACTIONS = {label.casefold(): action for row in MENU_ROWS for label, action in row}
+MENU_ACTIONS["меню"] = "home"
+
+
 def menu_keyboard():
-    return [
-        [book_button()],
-        [button("Избранное", "menu:favorites"), button("Недавние", "menu:recent")],
-        [button("Поиск", "menu:search"), button("Случайный напиток", "menu:random")],
-        [button("Мой ID", "menu:id"), {"text": "Полезное", "url": "https://onclinic.kz/proktologiya"}],
-    ]
+    return {
+        "keyboard": [[{"text": label} for label, _ in row] for row in MENU_ROWS],
+        "resize_keyboard": True,
+        "is_persistent": True,
+        "one_time_keyboard": False,
+        "input_field_placeholder": "Название напитка",
+    }
 
 
 def recipe_keyboard(rid, saved):

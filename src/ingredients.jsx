@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useLayoutEffect } from "react";
+import { useEffect, useRef, useLayoutEffect } from "react";
 import { haptic } from "./api";
 
 const colors = [
@@ -23,22 +23,33 @@ export function IngredientBar({ items, active, select }) {
     if (!current) return;
     const bar = ref.current;
     const button = bar.querySelector('[aria-pressed="true"]');
+    const tip = bar.querySelector(".ingredient-tip");
     function position() {
-      const anchor = button.offsetLeft + button.offsetWidth / 2;
-      bar.style.setProperty("--anchor", anchor + "px");
-      bar.style.setProperty("--row", button.offsetTop + "px");
-      const tip = bar.querySelector(".ingredient-tip");
-      tip.style.setProperty("--arrow", anchor - tip.offsetLeft + "px");
+      const x = button.offsetLeft;
+      const width = button.offsetWidth;
+      const anchor = x + width / 2;
+      const start = Math.max(
+        0,
+        Math.min(
+          anchor - tip.offsetWidth / 2,
+          bar.clientWidth - tip.offsetWidth,
+        ),
+      );
+      bar.style.setProperty("--step-x", x + "px");
+      bar.style.setProperty("--step-y", button.offsetTop + "px");
+      bar.style.setProperty("--step-w", width + "px");
+      bar.style.setProperty("--step-h", button.offsetHeight + "px");
+      bar.style.setProperty("--tip-x", start + "px");
+      bar.style.setProperty("--arrow", anchor - start + "px");
     }
     position();
     const panel = bar.closest("dialog,.detail");
-    const top = bar
-      .querySelector(".ingredient-tip")
-      .getBoundingClientRect().top;
+    const top = tip.getBoundingClientRect().top;
     const gap = panel.getBoundingClientRect().top + 12 - top;
     if (gap > 0) panel.scrollTop -= gap;
     const observer = new ResizeObserver(position);
     observer.observe(bar);
+    observer.observe(button);
     return () => observer.disconnect();
   }, [active, current]);
   useEffect(() => {
@@ -69,30 +80,39 @@ export function IngredientBar({ items, active, select }) {
       aria-label="Порядок добавления по ТТК"
       ref={ref}
     >
-      {items.map(([name, amount], i) => (
-        <button
-          type="button"
-          className="ingredient-step"
-          key={i}
-          style={{ "--step": stepColor(i) }}
-          aria-label={`Шаг ${i + 1}. ${name}, ${amount || "количество не указано"}`}
-          aria-pressed={active === i}
-          onClick={() => {
-            select(active === i ? null : i);
-            haptic();
-          }}
-        >
-          {i + 1}
-        </button>
-      ))}
+      <div className="line">
+        <h3>Состав</h3>
+        <span>На 1 порцию</span>
+      </div>
+      <div className="ingredient-track">
+        {items.map(([name, amount], i) => (
+          <button
+            type="button"
+            className="ingredient-step"
+            key={i}
+            style={{ "--step": stepColor(i) }}
+            aria-label={`Шаг ${i + 1}. ${name}, ${amount || "количество не указано"}`}
+            aria-pressed={active === i}
+            onClick={() => {
+              select(active === i ? null : i);
+              haptic();
+            }}
+          >
+            {i + 1}
+          </button>
+        ))}
+        {current && <div className="step-indicator" aria-hidden="true" />}
+      </div>
       {current && (
         <div
           className="ingredient-tip"
           role="status"
           style={{ "--step": stepColor(active) }}
         >
-          <span>{current[0]}</span>
-          <b>{current[1] || "Не указано"}</b>
+          <div key={active} className="ingredient-value">
+            <span>{current[0]}</span>
+            <b>{current[1] || "Не указано"}</b>
+          </div>
         </div>
       )}
     </div>

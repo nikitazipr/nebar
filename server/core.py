@@ -111,11 +111,13 @@ def notify(member):
 def chat_reply(uid, command, value="", callback=None):
     links = [[library.button("Меню", "menu:home"), library.book_button()]]
     if command == "home":
-        return "Negorchit · Книга рецептов\n\nВыберите раздел или отправьте название напитка.", library.menu_keyboard()
+        return "Выберите раздел внизу или пришлите название напитка. Книга открывается кнопкой у поля ввода.", []
     if command == "id":
-        return f"Ваш Telegram ID — {uid}", links
+        return f"Ваш Telegram ID — {uid}", []
     if command == "search" and not value:
-        return "Пришлите название напитка или его часть. Можно ввести несколько слов.", links
+        return "Пришлите название напитка или его часть. Можно ввести несколько слов.", []
+    if command == "useful":
+        return "Полезное · onclinic.kz", [[{"text": "Открыть сайт", "url": "https://onclinic.kz/proktologiya"}]]
     denied = "Доступ к рецептам закрыт. Откройте книгу, чтобы проверить доступ.", links
     if uid != admin():
         with database() as (sql, _):
@@ -165,8 +167,10 @@ def send_chat(uid, command, value="", callback=None):
     reply = chat_reply(uid, command, value, callback)
     if reply:
         text, keyboard = reply
+        # Telegram accepts one markup per message. Inline results keep the reply keyboard in place.
+        markup = {"inline_keyboard": keyboard} if keyboard else library.menu_keyboard()
         bot("sendMessage", chat_id=uid, text=text, protect_content=True,
-            link_preview_options={"is_disabled": True}, reply_markup={"inline_keyboard": keyboard})
+            link_preview_options={"is_disabled": True}, reply_markup=markup)
 
 
 def webhook(data, secret):
@@ -217,6 +221,8 @@ def webhook(data, secret):
             if command not in ("id", "search", "favorites", "recent", "random"):
                 command = "home"
             send_chat(uid, command, value.strip() if command=="search" else "")
+        elif action := library.MENU_ACTIONS.get(text.casefold()):
+            send_chat(uid, action)
         else:
             send_chat(uid, "search", text)
     return {"ok": True}
