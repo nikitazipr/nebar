@@ -1464,11 +1464,14 @@ dialog .result {
   object-fit: contain;
   pointer-events: none;
 }
-.orbit video.source-clip {
+.orbit video.packed {
   position: absolute;
   width: 1px;
   height: 1px;
   opacity: 0;
+}
+.orbit .model:active {
+  cursor: grabbing;
 }
 .orbit .model canvas {
   object-fit: contain;

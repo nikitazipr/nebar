@@ -4,61 +4,136 @@ import { Model, imagePath } from "./ui";
 import { Photo } from "./photos";
 import { look } from "./style";
 
-function Orbit({ src, name }) {
-  const clip = useRef(null),
-    canvas = useRef(null),
+import { turntable } from "./turntable";
+function Orbit({ src, name, tone }) {
+  const canvas = useRef(null),
+    video = useRef(null),
+    motion = useRef(null),
     drag = useRef(null);
   const [error, fail] = useState(false),
-    [playing, setPlaying] = useState(false);
-  const local = src === "highball";
-  function show() {
-    const v = clip.current;
-    if (!local || !v || v.readyState < 2 || !canvas.current) return;
-    const c = canvas.current.getContext("2d", { willReadFrequently: true });
-    c.drawImage(v, 0, 0, 360, 480);
-    const frame = c.getImageData(0, 0, 360, 480),
-      p = frame.data;
-    for (let i = 0; i < p.length; i += 4) {
-      const max = Math.max(p[i], p[i + 1]),
-        blue = p[i + 2] - max;
-      if (blue > 20) {
-        p[i + 3] = 255 - Math.min(255, (blue - 20) * 1.55);
-        p[i + 2] = max + 14;
-      }
+    [playing, setPlaying] = useState(false),
+    [ready, setReady] = useState(false);
+  const [fallback, setFallback] = useState(
+    () => !window.WebGL2RenderingContext,
+  );
+  const packed = src === "highball" && fallback;
+  const builtin = src === "highball" && !fallback;
+  const pending = useRef(null);
+  function unpack() {
+    const v = video.current;
+    if (!packed || !v || v.readyState < 2 || !canvas.current) return;
+    const w = v.videoWidth / 2,
+      h = v.videoHeight,
+      c = canvas.current;
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
     }
-    c.putImageData(frame, 0, 0);
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(v, w, 0, w, h, 0, 0, w, h);
+    const mask = ctx.getImageData(0, 0, w, h).data;
+    ctx.drawImage(v, 0, 0, w, h, 0, 0, w, h);
+    const frame = ctx.getImageData(0, 0, w, h);
+    for (let i = 0; i < mask.length; i += 4)
+      frame.data[i + 3] = mask[i] < 6 ? 0 : mask[i] > 249 ? 255 : mask[i];
+    ctx.putImageData(frame, 0, 0);
   }
   useEffect(() => {
-    const v = clip.current;
-    let tick;
-    const next = () => {
-      show();
-      if (v.requestVideoFrameCallback) tick = v.requestVideoFrameCallback(next);
-      else if (!v.paused) tick = requestAnimationFrame(next);
-    };
-    if (local && v.requestVideoFrameCallback)
-      tick = v.requestVideoFrameCallback(next);
-    else if (local && playing) tick = requestAnimationFrame(next);
-    return () => {
-      if (v.cancelVideoFrameCallback) v.cancelVideoFrameCallback(tick);
-      else cancelAnimationFrame(tick);
-    };
-  }, [playing, local]);
-  function seek(to) {
-    const v = clip.current;
-    if (!v.duration) return;
-    v.pause();
-    v.currentTime = ((to % v.duration) + v.duration) % v.duration;
+    if (!packed || !playing || error) return;
+    const v = video.current;
+    let frame;
+    function next() {
+      unpack();
+      frame = v.requestVideoFrameCallback
+        ? v.requestVideoFrameCallback(next)
+        : requestAnimationFrame(next);
+    }
+    next();
+    return () =>
+      v.cancelVideoFrameCallback
+        ? v.cancelVideoFrameCallback(frame)
+        : cancelAnimationFrame(frame);
+  }, [packed, playing, error]);
+  function seekVideo(turn) {
+    const v = video.current;
+    if (v.seeking) {
+      pending.current = turn;
+      return;
+    }
+    v.currentTime = (turn - Math.floor(turn)) * v.duration;
   }
-  function toggle() {
-    const v = clip.current;
-    if (v.paused) v.play().catch(() => fail(true));
-    else v.pause();
+  function sought() {
+    unpack();
+    const next = pending.current;
+    pending.current = null;
+    if (next !== null) seekVideo(next);
+  }
+
+  useEffect(() => {
+    if (!builtin || error) return;
+    const node = canvas.current;
+    let disposed = false,
+      model,
+      observer;
+    function unavailable() {
+      if (!disposed) {
+        setPlaying(false);
+        setReady(false);
+        setFallback(true);
+      }
+    }
+    node.addEventListener("webglcontextlost", unavailable);
+    import("./highball.js")
+      .then(({ createHighball }) => {
+        if (disposed) return;
+        model = createHighball(node, tone);
+        motion.current = turntable(
+          model.draw,
+          matchMedia("(prefers-reduced-motion: reduce)"),
+        );
+        observer = new ResizeObserver(() =>
+          model.draw(motion.current.position),
+        );
+        observer.observe(node);
+        model.draw(0);
+        setReady(true);
+      })
+      .catch(unavailable);
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+      motion.current?.dispose();
+      motion.current = null;
+      model?.dispose();
+      node.removeEventListener("webglcontextlost", unavailable);
+    };
+  }, [builtin, tone, error]);
+
+  function play(active) {
+    if (builtin) {
+      motion.current?.play(active);
+      setPlaying(active);
+    } else if (active) video.current.play().catch(() => fail(true));
+    else video.current.pause();
+  }
+  function position() {
+    return builtin
+      ? motion.current.position
+      : video.current.currentTime / video.current.duration;
+  }
+  function seek(turn) {
+    if (builtin) motion.current.seek(turn);
+    else seekVideo(turn);
+  }
+  function reset() {
+    play(false);
+    if (builtin) motion.current.home();
+    else seek(0);
   }
   if (error)
     return (
       <div className="model orbit-error">
-        Ролик недоступен. Выберите 2D или 3D.
+        Обзор недоступен. Выберите 2D или 3D.
       </div>
     );
   return (
@@ -66,69 +141,89 @@ function Orbit({ src, name }) {
       <div
         className="model"
         role="group"
-        aria-label={"Обзор 360° · " + name}
         tabIndex={0}
+        aria-label={"Обзор 360° · " + name}
+        aria-busy={!ready}
         onPointerDown={(e) => {
-          const v = clip.current;
-          v.pause();
-          drag.current = [e.clientX, v.currentTime];
+          if (!ready || !e.isPrimary || e.button !== 0) return;
+          play(false);
+          drag.current = { id: e.pointerId, x: e.clientX, start: position() };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
-          if (drag.current)
-            seek(
-              drag.current[1] +
-                ((e.clientX - drag.current[0]) / e.currentTarget.clientWidth) *
-                  clip.current.duration,
-            );
+          const d = drag.current;
+          if (d?.id === e.pointerId)
+            seek(d.start + (e.clientX - d.x) / e.currentTarget.clientWidth);
         }}
-        onPointerCancel={() => (drag.current = null)}
+        onLostPointerCapture={() => (drag.current = null)}
         onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
         onKeyDown={(e) => {
-          if (["ArrowLeft", "ArrowRight", "Home", " "].includes(e.key)) {
-            e.preventDefault();
-            if (e.key === " ") toggle();
-            else
-              seek(
-                e.key === "Home"
-                  ? 0
-                  : clip.current.currentTime +
-                      (e.key === "ArrowLeft" ? -1 : 1) / 48,
-              );
+          if (
+            !ready ||
+            !["ArrowLeft", "ArrowRight", "Home", " "].includes(e.key)
+          )
+            return;
+          e.preventDefault();
+          if (e.key === " ") {
+            if (!e.repeat) play(!playing);
+          } else if (e.key === "Home") reset();
+          else {
+            if (playing) play(false);
+            const step =
+              ((e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 15 : 1)) / 360;
+            if (builtin) motion.current.step(step);
+            else seek(position() + step);
           }
         }}
       >
-        <video
-          ref={clip}
-          muted
-          playsInline
-          loop
-          preload="auto"
-          aria-hidden="true"
-          onLoadedData={show}
-          onSeeked={show}
-          onError={() => fail(true)}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          className={local ? "source-clip" : ""}
-          src={local ? import.meta.env.BASE_URL + "spins/highball.mp4" : src}
-        />
-        {local && (
-          <canvas ref={canvas} width={360} height={480} aria-hidden="true" />
+        {(builtin || packed) && (
+          <canvas
+            key={builtin ? "gl" : "fallback"}
+            ref={canvas}
+            aria-hidden="true"
+          />
+        )}
+        {!builtin && (
+          <video
+            ref={video}
+            className={packed ? "packed" : ""}
+            src={
+              packed ? import.meta.env.BASE_URL + "spins/highball-720.mp4" : src
+            }
+            muted
+            playsInline
+            loop
+            preload="auto"
+            aria-hidden="true"
+            onLoadedData={() => {
+              unpack();
+              setReady(true);
+            }}
+            onSeeked={sought}
+            onError={() => fail(true)}
+            onPlay={() => setPlaying(true)}
+            onPause={() => {
+              unpack();
+              setPlaying(false);
+            }}
+          />
         )}
       </div>
       <div className="orbit-actions">
         <button
+          disabled={!ready}
           className="icon"
           aria-label={playing ? "Пауза" : "Вращать"}
-          onClick={toggle}
+          onClick={() => play(!playing)}
         >
           {playing ? <Pause /> : <Play />}
         </button>
         <button
+          disabled={!ready}
           className="icon"
           aria-label="Вид спереди"
-          onClick={() => seek(0)}
+          onClick={reset}
         >
           <RotateCcw />
         </button>
@@ -160,7 +255,7 @@ export function Presentation({ r }) {
       {view === "2D" ? (
         <Photo r={r}>{still}</Photo>
       ) : view === "360°" && clip ? (
-        <Orbit src={clip} name={r.name} />
+        <Orbit src={clip} name={r.name} tone={variant.tone} />
       ) : (
         <Model r={r} />
       )}

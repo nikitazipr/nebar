@@ -69,7 +69,11 @@ try {
   await p.locator(".entry .open").first().click();
   await click("360°");
   await p.waitForFunction(
-    () => document.querySelector("dialog video")?.readyState >= 2,
+    () =>
+      document.querySelector("dialog .orbit canvas")?.width > 0 &&
+      document
+        .querySelector("dialog .orbit [aria-busy]")
+        ?.getAttribute("aria-busy") === "false",
   );
   await click("Вращать");
   await p.waitForTimeout(550);
