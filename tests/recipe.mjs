@@ -51,7 +51,7 @@ try {
     const modal = p.locator("dialog.recipe-dialog");
     await modal.waitFor();
     const bar = modal.locator(".ingredient-bar");
-    const steps = bar.locator("button");
+    const steps = bar.locator(".ingredient-step");
     const items = modal.locator(".items>div");
     assert.equal(await steps.count(), await items.count());
     for (const width of [320, 360, 390, 420, 768]) {

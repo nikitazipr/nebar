@@ -18,7 +18,7 @@ class HostedApi(unittest.TestCase):
                 try:
                     url = f"http://127.0.0.1:{http.server_port}/api"
                     for action in ("open", "admin", "request", "start", "answer", "history", "export", "sync",
-                                   "photo", "session", "add", "decide", "favorite", "view", "importFavorites"):
+                                   "photo", "session", "add", "decide", "favorite", "view", "importFavorites", "catalog", "editRecipe", "card"):
                         r = requests.post(url, json={"action": action, "preview": True, "uid": 10001}, timeout=2)
                         self.assertEqual(r.status_code, 401)
                         self.assertNotIn("recipes", r.json())

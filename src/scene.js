@@ -109,7 +109,7 @@ function citrus(root, x, y, z, tone) {
     }
   }
 }
-function drink(root, { glass, tone }, mascot) {
+function drink(root, { glass, tone, tea }, mascot) {
   const profile = profiles[glass],
     [radius, rim] = profile.at(-1);
   const foot = ["wine", "coupe"].includes(glass) ? 5 : 2;
@@ -240,7 +240,7 @@ function drink(root, { glass, tone }, mascot) {
     depthWrite: false,
   });
   const bubbles = new T.InstancedMesh(bead, drop, 145);
-  root.add(bubbles);
+  if (!tea) root.add(bubbles);
   bubbles.renderOrder = 5;
   const obj = new T.Object3D();
   for (let i = 0; i < 145; i++) {
@@ -284,7 +284,7 @@ function drink(root, { glass, tone }, mascot) {
       8,
     );
   }
-  citrus(root, -radius + 0.026, rim - 0.116, 0.27, tone);
+  if (!tea) citrus(root, -radius + 0.026, rim - 0.116, 0.27, tone);
   const watch = mascot ? gecko(root, rim) : null;
   return {
     height: rim,

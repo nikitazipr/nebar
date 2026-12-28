@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import { writeFileSync, mkdirSync } from "node:fs";
-import { look } from "../src/style.js";
+import { look, colors } from "../src/style.js";
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,
   args: ["--enable-unsafe-swiftshader"],
@@ -11,18 +11,31 @@ page.on("console", (msg) => {
   if (msg.type() === "error") console.error(msg.text());
 });
 await page.goto("http://127.0.0.1:5173/");
-const variants = await page.evaluate(async () => {
-  const res = await fetch("/api", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "open" }),
-  });
-  return (await res.json()).recipes.map((r) => ({ name: r.name, cat: r.cat }));
-});
+const variants = process.argv.includes("--tea")
+  ? []
+  : await page.evaluate(async () => {
+      const res = await fetch("/api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "open" }),
+      });
+      return (await res.json()).recipes.map(({ name, cat, glass }) => ({
+        name,
+        cat,
+        glass,
+      }));
+    });
 mkdirSync("public/drinks", { recursive: true });
 const unique = Array.from(
-  new Set(variants.map((r) => JSON.stringify(look(r)))),
+  new Set(
+    variants
+      .map(look)
+      .filter((v) => !v.tea)
+      .map((v) => JSON.stringify(v)),
+  ),
 ).map((s) => JSON.parse(s));
+for (const tone of Object.keys(colors))
+  unique.push({ glass: "cup", tone, tea: true });
 for (const mascot of [true, false])
   for (const v of unique) {
     const uri = await page.evaluate(
@@ -36,7 +49,7 @@ for (const mascot of [true, false])
           (mascot ? 680 : 200) +
           "px;background:#f8dee5";
         document.body.appendChild(canvas);
-        const clean = mount(canvas, v, mascot);
+        const clean = mount(canvas, v, mascot && !v.tea);
         await new Promise((r) => setTimeout(r, 180));
         const copy = document.createElement("canvas");
         copy.width = canvas.width;
@@ -59,7 +72,7 @@ for (const mascot of [true, false])
     );
     const path =
       "public/drinks/" +
-      v.glass +
+      (v.tea ? "tea" : v.glass) +
       "-" +
       v.tone +
       (mascot ? "-full" : "") +

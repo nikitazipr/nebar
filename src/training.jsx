@@ -1,3 +1,4 @@
+import { Editor } from "./Editor";
 import { Members } from "./access";
 import React, { useEffect, useState, useRef } from "react";
 import { RotateCcw, Timer } from "lucide-react";
@@ -357,14 +358,14 @@ export function Results() {
           >
             <defs>
               <linearGradient id="fade" x2="0" y2="1">
-                <stop stopColor="#c44988" stopOpacity=".52" />
-                <stop offset="1" stopColor="#c44988" stopOpacity="0" />
+                <stop stopColor="#b59648" stopOpacity=".52" />
+                <stop offset="1" stopColor="#b59648" stopOpacity="0" />
               </linearGradient>
             </defs>
             <polygon fill="url(#fade)" points={"0 86 " + pts + " 300 86"} />
             <polyline
               points={pts}
-              stroke="#a52b68"
+              stroke="#937733"
               strokeWidth="2"
               fill="none"
             />
@@ -375,10 +376,10 @@ export function Results() {
     </section>
   );
 }
-export function Admin() {
+export function Admin({ editing, changed }) {
   const [data, set] = useState(null),
     [issue, fail] = useState(""),
-    [tab, choose] = useState(0),
+    [tab, choose] = useState(editing ? 3 : 0),
     [busy, wait] = useState(false);
   async function load(action = "admin", params = {}) {
     wait(true);
@@ -400,7 +401,7 @@ export function Admin() {
   return (
     <>
       <div className="filters">
-        {["Доступ", "Попытки", "Ошибки"].map((t, i) => (
+        {["Доступ", "Попытки", "Ошибки", "Рецепты"].map((t, i) => (
           <button key={t} aria-pressed={tab === i} onClick={() => choose(i)}>
             {t}
           </button>
@@ -438,9 +439,12 @@ export function Admin() {
             </div>
           ))
         ))}
-      <button className="plain" disabled={busy} onClick={() => load()}>
-        {busy ? "Загрузка…" : "Обновить"}
-      </button>
+      {tab === 3 && <Editor editing={editing} changed={changed} />}
+      {tab !== 3 && (
+        <button className="plain" disabled={busy} onClick={() => load()}>
+          {busy ? "Загрузка…" : "Обновить"}
+        </button>
+      )}
     </>
   );
 }

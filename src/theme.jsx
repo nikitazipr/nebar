@@ -29,8 +29,8 @@ function apply() {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.style.colorScheme = theme;
-  const bg = theme === "dark" ? "#210f1d" : "#fdf4f7";
-  const header = theme === "dark" ? "#321b2b" : "#fffcfd";
+  const bg = theme === "dark" ? "#0b0b0a" : "#f2f1ec";
+  const header = theme === "dark" ? "#191918" : "#fffefa";
   document.querySelector("meta[name=theme-color]")?.setAttribute("content", bg);
   const tg = window.Telegram?.WebApp;
   if (tg?.isVersionAtLeast("6.9")) {

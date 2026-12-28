@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#ac2567" d="M4 17C4 9 13 5 22 6c12 1 20 10 20 20 0 10-6 17-16 17-9 0-14-6-14-12 0-5 4-9 9-9s8 4 7 8c-2-5-9-5-9 0 0 6 12 7 12-2 0-5-6-10-12-8S4 24 4 17"/><circle fill="#fff2f8" cx="13" cy="13" r="3"/><path stroke="#ac2567" stroke-width="3.7" stroke-linecap="round" fill="none" d="m27 11 7-5 1-3m-1 3 5 1m-10 9-6 7 2 5m-2-5-5 2m21-4 5 2 2-2"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 18 758 401" role="img" aria-label="NE GORCHIT">
+  <path fill="#0b0b0a" d="M14 18h758v401H14z"/>
+  <g fill="#ffde59" fill-rule="evenodd">
+    <path d="M14 18h758v401H14zM32 36v365h723V36z"/>
+    <path d="M67 198V87h25l45 79V87h21v111h-24l-45-78v78zm111 0V87h61v20h-39v25h37v21h-37v25h39v20z"/>
+    <path d="M175 280h-25a37 37 0 1 0 3 41h-46v-20h74c1 33-25 60-61 60a58 58 0 1 1 55-81z"/>
+    <path d="M246 245a58 58 0 1 0 0 116 58 58 0 1 0 0-116zm0 20a37 37 0 1 0 0 74 37 37 0 1 0 0-74z"/>
+    <path d="M319 358V247h37c24 0 38 14 38 36 0 17-11 30-28 34l30 41h-27l-28-40v40zm22-58h12q20 0 20-17t-20-16h-12z"/>
+    <path d="M511 279h-25a37 37 0 1 0 0 48h25a58 58 0 1 1 0-48zM524 247h21v44h39v-44h22v111h-22v-46h-39v46h-21zm102 0h21v111h-21zm33 0h63v20h-21v91h-22v-91h-20z"/>
+  </g>
+</svg>

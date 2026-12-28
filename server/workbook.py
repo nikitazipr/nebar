@@ -85,10 +85,10 @@ def workbook(content):
         rows, images = {}, {}
         for row in root.findall(".//{*}sheetData/{*}row"):
             number = int(row.get("r"))
-            cells = [""] * 9
+            cells = [""] * 12
             for cell in row.findall("{*}c"):
                 addr = cell.get("r","")
-                if not re.fullmatch(r"[A-I]\d+",addr):
+                if not re.fullmatch(r"[A-L]\d+",addr):
                     continue
                 idx = ord(addr[0])-65
                 text = cell.findtext("{*}v","") or ""

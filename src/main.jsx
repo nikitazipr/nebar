@@ -1,7 +1,9 @@
+import { searchFor } from "./search";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Search,
   BookOpen,
+  FlaskConical,
   Layers,
   ClipboardCheck,
   ChartNoAxesColumn,
@@ -37,17 +39,17 @@ const tabs = [
   ["Учёба", Layers],
   ["Тест", ClipboardCheck],
   ["Результаты", ChartNoAxesColumn],
+  ["ПФ", FlaskConical],
 ];
 function Logo() {
   return (
     <div className="logo">
       <img
         src={import.meta.env.BASE_URL + "mark.svg"}
-        width="40"
-        height="40"
-        alt=""
+        width="100"
+        height="53"
+        alt="NE GORCHIT"
       />
-      Negorchit
     </div>
   );
 }
@@ -82,7 +84,16 @@ function Gate({ session, setSession, reload, error }) {
     </main>
   );
 }
-function Catalog({ book, filter, setFilter }) {
+function EmptyPrep({ admin, manage }) {
+  return (
+    <div className="empty">
+      <h2>Пока нет заготовок</h2>
+      <p>Здесь появятся позиции категории «ПФ» и заготовки из редактора.</p>
+      {admin && <button onClick={manage}>Добавить ПФ</button>}
+    </div>
+  );
+}
+function Catalog({ book, filter, setFilter, prep, manage }) {
   const { recipes, cats, favs } = book;
   const { query, cat, fav, order } = filter;
   const patch = (v) => setFilter({ ...filter, ...v });
@@ -92,17 +103,22 @@ function Catalog({ book, filter, setFilter }) {
     list = useRef(),
     right = useRef();
   const terms = norm(query).split(/\s+/).filter(Boolean);
-  const pool = recipes
-    .filter((r) => !fav || favs.includes(r.id))
-    .filter((r) => {
-      const index = norm(
-        [r.name, r.cat, ...r.items.flat(), r.method, r.glass, r.garnish].join(
-          " ",
-        ),
-      );
-      return terms.every((t) => index.includes(t));
-    });
-  const shown = pool.filter((r) => !cat || r.cat === cat);
+  const matches = searchFor(query);
+  const pool = recipes.filter(
+    (r) =>
+      Boolean(r.prep) === prep && (!fav || favs.includes(r.id)) && matches(r),
+  );
+  const categories = cats.filter((cat) =>
+    recipes.some((r) => r.cat === cat && Boolean(r.prep) === prep),
+  );
+  const chosen = categories.includes(cat) ? cat : "";
+  const shown = pool.filter((r) => !chosen || r.cat === chosen);
+  if (query && !order)
+    shown.sort(
+      (a, b) =>
+        Number(norm(b.name).startsWith(norm(query))) -
+        Number(norm(a.name).startsWith(norm(query))),
+    );
   if (order)
     shown.sort(
       (a, b) => order * a.name.localeCompare(b.name, "ru", { numeric: true }),
@@ -127,7 +143,8 @@ function Catalog({ book, filter, setFilter }) {
       <section className="directory">
         <div className="book-top">
           <h1>
-            {fav ? "Избранное" : "Книга рецептов"} <sup>{shown.length}</sup>
+            {fav ? "Избранное" : prep ? "Полуфабрикаты" : "Книга рецептов"}{" "}
+            <sup>{shown.length}</sup>
           </h1>
           <Icon
             label="Избранное"
@@ -144,7 +161,7 @@ function Catalog({ book, filter, setFilter }) {
             aria-label="Поиск по книге"
             value={query}
             ref={input}
-            placeholder="Напиток или ингредиент"
+            placeholder="Название, ингредиент или тег"
             onChange={(e) => patch({ query: e.target.value })}
           />
           {query && (
@@ -173,20 +190,16 @@ function Catalog({ book, filter, setFilter }) {
           </Icon>
         </div>
         <div className="filters">
-          {["", ...cats].map((c) => (
+          {["", ...categories].map((c) => (
             <button
               key={c}
-              aria-pressed={cat === c}
+              aria-pressed={chosen === c}
               onClick={() => {
                 patch({ cat: c });
                 haptic();
               }}
             >
-              {c === "Лимонады и айс-ти"
-                ? "Лимонады"
-                : c === "Чаи и cold brew"
-                  ? "Чаи"
-                  : c || "Все"}
+              {c || "Все"}
             </button>
           ))}
         </div>
@@ -241,17 +254,23 @@ function Catalog({ book, filter, setFilter }) {
               <Favorite r={r} book={book} />
             </div>
           ))}
-          {!shown.length && (
-            <div className="empty">
-              <h2>
-                {fav && !favs.length
-                  ? "Здесь будут избранные напитки"
-                  : "Ничего не найдено"}
-              </h2>
-              <button onClick={() => patch({ cat: "", query: "", fav: false })}>
-                Все рецепты
-              </button>
-            </div>
+          {prep && !recipes.some((r) => r.prep) ? (
+            <EmptyPrep admin={book.admin} manage={manage} />
+          ) : (
+            !shown.length && (
+              <div className="empty">
+                <h2>
+                  {fav && !favs.length
+                    ? "Здесь будут избранные напитки"
+                    : "Ничего не найдено"}
+                </h2>
+                <button
+                  onClick={() => patch({ cat: "", query: "", fav: false })}
+                >
+                  Все рецепты
+                </button>
+              </div>
+            )
           )}
         </div>
       </section>
@@ -347,11 +366,22 @@ function Book({ user, refresh, setUser }) {
     toggleFavorite,
     error: libraryError,
   } = useLibrary(user, setUser);
+  const [pfFilter, setPfFilter] = useState({
+    query: "",
+    cat: "",
+    order: 0,
+    fav: false,
+  });
+  const [editing, enter] = useState(null);
   const book = {
     ...user,
     cats: [...new Set(user.recipes.map((r) => r.cat))],
     favs,
     toggleFavorite,
+    edit: (r) => {
+      enter(r);
+      setModal("admin");
+    },
   };
   return (
     <div className="shell">
@@ -380,7 +410,10 @@ function Book({ user, refresh, setUser }) {
               <Icon
                 label="Управление доступом"
                 disabled={testing}
-                onClick={() => setModal("admin")}
+                onClick={() => {
+                  enter(null);
+                  setModal("admin");
+                }}
               >
                 <ShieldCheck />
               </Icon>
@@ -408,7 +441,20 @@ function Book({ user, refresh, setUser }) {
       )}
       <main className="page" key={tab}>
         {tab === 0 ? (
-          <Catalog book={book} filter={filter} setFilter={setFilter} />
+          <Catalog
+            book={book}
+            prep={false}
+            filter={filter}
+            setFilter={setFilter}
+          />
+        ) : tab === 4 ? (
+          <Catalog
+            book={book}
+            prep
+            filter={pfFilter}
+            setFilter={setPfFilter}
+            manage={() => book.edit({ prep: true })}
+          />
         ) : tab === 1 ? (
           <Study book={book} />
         ) : tab === 2 ? (
@@ -429,7 +475,14 @@ function Book({ user, refresh, setUser }) {
       )}
       {modal === "admin" && (
         <Modal title="Администрирование" close={() => setModal("")} wide>
-          <Admin />
+          <Admin
+            editing={editing}
+            changed={({ recipes, version }) =>
+              setUser((prev) =>
+                prev?.state === "ok" ? { ...prev, recipes, version } : prev,
+              )
+            }
+          />
         </Modal>
       )}
     </div>

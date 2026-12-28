@@ -25,13 +25,16 @@ export function Photo({ r, children, thumbnail = false }) {
     const observer = new IntersectionObserver((entries) => {
       if (!entries[0].isIntersecting) return;
       observer.disconnect();
-      if (r.photo.startsWith("https://")) set(r.photo);
-      else if (r.photo.startsWith("embedded:"))
+      if (
+        r.photo.startsWith("embedded:") ||
+        r.photo.startsWith("https://iimg.su/i/")
+      )
         fetchPhoto(r)
           .then((url) => {
             if (!cancelled) set(url);
           })
           .catch(() => {});
+      else if (r.photo.startsWith("https://")) set(r.photo);
     });
     observer.observe(node);
     return () => {

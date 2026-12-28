@@ -59,7 +59,7 @@ def book_button():
 
 MENU_ROWS = (
     (("Избранное", "favorites"), ("Поиск", "search"), ("Недавние", "recent")),
-    (("Случайный", "random"), ("Мой ID", "id"), ("Полезное", "useful")),
+    (("Случайный", "random"), ("Полезное", "useful")),
 )
 MENU_ACTIONS = {label.casefold(): action for row in MENU_ROWS for label, action in row}
 MENU_ACTIONS["меню"] = "home"

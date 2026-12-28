@@ -1,17 +1,29 @@
 // Illustration variants. These are not preparation instructions.
 export function look(r) {
   const n = (r?.name || "").toLowerCase(),
-    tea = r?.cat.includes("Чаи") && !/cold/.test(n);
+    tea =
+      /чай|чаи|tea|пуэр|улун|сенча|ассам|ройбуш|завар|чайник/i.test(
+        [r?.cat, r?.name, r?.glass].join(" "),
+      ) && !/cold|колд|айс[- ]?ти|iced? tea/i.test(n + " " + r?.cat);
+  const vessel = (r?.glass || "").toLowerCase();
   const glass =
-    tea || /глинт|пиво/.test(n)
+    tea || /кружк|чашк/.test(vessel) || /глинт|пиво/.test(n)
       ? "cup"
-      : /маргарит|margarita|bon bon|sour|ohana|susano/.test(n)
-        ? "coupe"
-        : /spritz|fiero|ginerol|golden/.test(n)
-          ? "wine"
-          : /negroni|black|сет|stag/.test(n)
-            ? "rocks"
-            : "tall";
+      : /рокс|олд фэш|rocks/.test(vessel)
+        ? "rocks"
+        : /хайбол|highball|коллинз/.test(vessel)
+          ? "tall"
+          : /купе|мартин|coupe/.test(vessel)
+            ? "coupe"
+            : /винн|wine/.test(vessel)
+              ? "wine"
+              : /маргарит|margarita|bon bon|sour|ohana|susano/.test(n)
+                ? "coupe"
+                : /spritz|fiero|ginerol|golden/.test(n)
+                  ? "wine"
+                  : /negroni|black|сет|stag/.test(n)
+                    ? "rocks"
+                    : "tall";
   const tone =
     /малина|малин|ягод|клубник|гранат|ohana|bon bon|ежевич|diablo/.test(n)
       ? "berry"
@@ -35,6 +47,7 @@ export function look(r) {
   };
   return {
     glass,
+    tea,
     tone: available[glass].includes(tone) ? tone : available[glass][0],
   };
 }

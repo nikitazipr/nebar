@@ -15,8 +15,9 @@ import requests
 
 from .access import (Error, init_access, current, request_access, add_member, moderate,
                      member_list, chat_allowed)
-from .search import chat_response
-from . import library
+from .search import chat_response, exact
+from . import groups
+from . import library, catalog
 from .menu import LOCAL, recipes, export_results, credentials_json, snapshot, embedded_photo
 
 LIMIT = 20
@@ -79,6 +80,7 @@ def database(preview=False):
         sql("CREATE INDEX IF NOT EXISTS by_user ON attempts(uid, started)")
         init_access(sql)
         library.init_library(sql)
+        catalog.init(sql)
         yield sql, " FOR UPDATE" if pg else ""
         db.commit()
     except Exception:
@@ -91,12 +93,27 @@ def database(preview=False):
 def bot(method, **body):
     url = "https://api.telegram.org/bot" + os.environ["BOT_TOKEN"] + "/" + method
     try:
-        r = requests.post(url, json=body, timeout=6)
+        if method=="sendPhoto":
+            photo = body.pop("photo")
+            fields = {k: v if isinstance(v,str) else json.dumps(v,ensure_ascii=False) for k,v in body.items()}
+            r = requests.post(url, data=fields, files={"photo":("recipe.jpg",photo,"image/jpeg")}, timeout=9)
+        else:
+            r = requests.post(url, json=body, timeout=6)
         if r.ok and r.json().get("ok"):
             return r.json()["result"]
     except (requests.RequestException, ValueError):
         pass
     raise Error("Telegram не ответил", 502)
+
+
+def send_card(item,target,keyboard):
+    try:
+        from .cards import render
+        bot("sendPhoto", **target, photo=render(item), caption=item["name"][:480],
+            reply_markup={"inline_keyboard":keyboard})
+        return True
+    except (Error, OSError, ValueError):
+        return False
 
 
 def notify(member):
@@ -115,7 +132,7 @@ def chat_reply(uid, command, value="", callback=None):
     if command == "id":
         return f"Ваш Telegram ID — {uid}", []
     if command == "search" and not value:
-        return "Пришлите название напитка или его часть. Можно ввести несколько слов.", []
+        return "Пришлите название, ингредиент или тег. Можно указать несколько слов, например «ром лайм».", []
     if command == "useful":
         # Only old text keyboards reach the bot. Replace them once with the direct Web App key.
         return "Клавиатура обновлена. Теперь «Полезное» открывает сайт сразу.", []
@@ -125,7 +142,9 @@ def chat_reply(uid, command, value="", callback=None):
             if not chat_allowed(sql, uid):
                 return denied
     try:
-        menu = recipes()
+        source = recipes()
+        with database() as (sql, _):
+            menu, _ = catalog.read(sql,source)
     except Exception:
         return "Не удалось загрузить меню. Попробуйте ещё раз.", links
     available = {item["id"]: item for item in menu}
@@ -160,7 +179,12 @@ def chat_reply(uid, command, value="", callback=None):
                 return denied
             library.view(sql, uid, rid)
             saved = rid in library.favorites(sql, uid)
-        return answer, library.recipe_keyboard(rid, saved)
+        keys = library.recipe_keyboard(rid, saved)
+        if command=="search" and exact(available[rid],value):
+            if send_card(available[rid],dict(chat_id=uid,protect_content=True),
+                         [[library.button("Состав текстом","drink:"+rid)]]+keys):
+                return None
+        return answer, keys
     return answer, keyboard + links
 
 
@@ -180,14 +204,20 @@ def webhook(data, secret):
         raise Error("Доступ закрыт", 403)
     if data == {"probe": "readiness"}:
         # No user impersonation or test messages. Check the same services used by the app.
+        from .cards import render
+        render(dict(name="Тест",cat="Проверка",items=[["Вода","1 мл"]]))
+        source = recipes()
         with database() as (sql, _):
+            menu, _ = catalog.read(sql,source)
             # Confirm the transition without returning any member data.
             if sql("""SELECT 1 FROM members old
                 LEFT JOIN memberships m ON m.uid=old.uid
                 WHERE m.uid IS NULL LIMIT 1""").fetchone():
                 raise Error("Не все аккаунты перенесены", 503)
         return {"ok": True, "bot": bot("getMe")["username"], "url": os.environ["APP_URL"],
-                "admin": admin(), "count": len(recipes())}
+                "admin": admin(), "count": len(menu)}
+    if groups.handle(data, database=database, bot=bot, recipes=recipes, admin=admin, send_card=send_card):
+        return {"ok":True}
     cb = data.get("callback_query", {})
     if cb and cb.get("data", "").startswith(("drink:", "menu:", "save:", "unsave:")):
         uid = cb["from"]["id"]
@@ -298,6 +328,9 @@ def dispatch(p, local=False):
             favs = library.favorites(sql, uid)
             # The legacy attempts.device column now identifies a signed launch, never a permission.
             sql("UPDATE attempts SET status='interrupted' WHERE uid=? AND device=? AND status='active'", uid, session_key)
+        elif action in ("catalog", "editRecipe", "card"):
+            if not owner:
+                raise Error("Только для администратора",403)
         elif action == "sync":
             favs = library.favorites(sql, uid)
         elif action in ("admin", "decide", "export", "add"):
@@ -352,20 +385,38 @@ def dispatch(p, local=False):
             except Error:
                 result["notice"] = "Заявка сохранена. Уведомление не доставлено."
         return result
+    if action == "photo":
+        rid, ref = p.get("id"), p.get("ref")
+        if isinstance(ref,str) and ref.startswith("https://iimg.su/i/"):
+            from .photos import shared_image
+            source = recipes(local)
+            with database(local) as (sql,_):
+                photo_menu, _ = catalog.read(sql,source)
+            photo = shared_image(ref) if any(r["id"]==rid and r.get("photo")==ref for r in photo_menu) else None
+        else:
+            photo = embedded_photo(rid, ref)
+        if not photo:
+            raise Error("Нет фотографии", 404)
+        return {"photo": photo}
+    source = snapshot()[1] if action=="sync" else recipes(local)
+    with database(local) as (sql, lock):
+        if action=="editRecipe":
+            menu, trash = catalog.write(sql,lock,source,p)
+        else:
+            menu, trash = catalog.read(sql,source)
+    version = catalog.revision(menu)
+    if action in ("catalog","editRecipe"):
+        return dict(recipes=menu, trash=trash, version=version, editVersion=catalog.revision([menu,trash]))
+    if action=="card":
+        from .cards import preview
+        return preview(menu,p.get("id"))
     if action == "sync":
-        _, menu, _, version = snapshot()
         result = {"version":version}
         if version != p.get("version"):
             result["recipes"] = menu
         if p.get("favorites", []) != favs:
             result["favorites"] = favs
         return result
-    if action == "photo":
-        photo = embedded_photo(p.get("id"), p.get("ref"))
-        if not photo:
-            raise Error("Нет фотографии", 404)
-        return {"photo": photo}
-    menu = recipes(local)
     # A cold Google export can take seconds. Recheck access after it, outside the first transaction.
     if action in ("favorite", "view", "importFavorites"):
         valid = {r["id"] for r in menu}
@@ -385,7 +436,7 @@ def dispatch(p, local=False):
             return {"favorites": library.favorites(sql, uid)}
     if action == "open":
         return dict(state="ok", uid=uid, name=name, admin=owner, recipes=menu, favorites=favs,
-                    version=hashlib.sha256(json.dumps(menu,ensure_ascii=False).encode()).hexdigest())
+                    version=version)
     questions = make_questions(menu, p.get("category"))
     started = int(time.time())
     a = dict(id=secrets.token_hex(12), uid=uid, device=session_key, name=name, started=started,

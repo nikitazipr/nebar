@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Heart, X, ChevronDown } from "lucide-react";
 import { IngredientBar, stepColor } from "./ingredients";
-import { Photo } from "./photos";
+import { Presentation } from "./Presentation";
+import { Calculator } from "./Calculator";
 import { look } from "./style.js";
 import { storage, save, haptic } from "./api.js";
 
@@ -93,11 +94,11 @@ export function Favorite({ r, book }) {
   );
 }
 export function imagePath(r, full = false) {
-  const { glass, tone } = look(r);
+  const { glass, tone, tea } = look(r);
   return (
     import.meta.env.BASE_URL +
     "drinks/" +
-    glass +
+    (tea ? "tea" : glass) +
     "-" +
     tone +
     (full ? "-full" : "") +
@@ -125,7 +126,7 @@ export function Model({ r }) {
       import("./scene.js")
         .then(({ mount }) => {
           if (!gone) {
-            dispose = mount(canvas, variant, true, () => {
+            dispose = mount(canvas, variant, !variant.tea, () => {
               if (!gone) setReady(true);
             });
           }
@@ -139,9 +140,13 @@ export function Model({ r }) {
       dispose?.();
       canvas.removeEventListener("webglcontextlost", fallback);
     };
-  }, [variant.glass, variant.tone]);
+  }, [variant.glass, variant.tone, variant.tea]);
   return (
-    <div className="model" role="img" aria-label="Геккон на бокале">
+    <div
+      className="model"
+      role="img"
+      aria-label={variant.tea ? "Чашка чая" : "Геккон на бокале"}
+    >
       {!ready && <img src={imagePath(r, true)} alt="" />}
       <canvas ref={ref} aria-hidden="true" />
     </div>
@@ -169,7 +174,7 @@ export function Notice({ error, again }) {
     </div>
   ) : null;
 }
-export function Contents({ r, terms = [], steps = false }) {
+export function Contents({ r, terms = [], steps = false, label, calculate }) {
   const [active, select] = useState(null);
   const fields = [
     ["Метод", r.method],
@@ -179,7 +184,13 @@ export function Contents({ r, terms = [], steps = false }) {
   return (
     <>
       {steps && (
-        <IngredientBar items={r.items} active={active} select={select} />
+        <IngredientBar
+          label={label}
+          calculate={calculate}
+          items={r.items}
+          active={active}
+          select={select}
+        />
       )}
       <dl className={steps ? "items ordered" : "items"}>
         {r.items.map(([name, dose], i) => (
@@ -235,7 +246,17 @@ export function Highlight({ text, terms }) {
   }
   return parts;
 }
-export function Recipe({ r, book, terms = [] }) {
+export function Recipe(props) {
+  return (
+    <RecipeBody
+      key={props.r.id + JSON.stringify(props.r.items) + props.r.yieldMl}
+      {...props}
+    />
+  );
+}
+function RecipeBody({ r, book, terms = [] }) {
+  const [calc, setCalc] = useState(null),
+    [opened, show] = useState(false);
   return (
     <article className="recipe">
       <div className="stage">
@@ -243,17 +264,34 @@ export function Recipe({ r, book, terms = [] }) {
           <h2>{r.name}</h2>
           <Favorite r={r} book={book} />
         </div>
-        <Photo r={r} key={r.id + r.photo}>
-          <Model r={r} />
-        </Photo>
+        <Presentation r={r} key={r.id + r.photo + r.orbit} />
       </div>
       <div className="composition">
         <Contents
-          key={r.id + JSON.stringify(r.items)}
+          key={calc?.label || "original"}
           steps
-          r={r}
+          label={calc?.label || (r.yieldMl ? r.yieldMl + " мл" : "")}
+          calculate={() => show(true)}
+          r={calc ? { ...r, items: calc.items } : r}
           terms={terms}
         />
+        {calc?.unknown.length > 0 && (
+          <p>Проверьте вручную позиции с пометкой «По ТТК».</p>
+        )}
+        {r.tags && <p className="tags">{r.tags}</p>}
+        <div className="recipe-tools">
+          <button onClick={() => show(true)}>Расчёт</button>
+          {calc && <button onClick={() => setCalc(null)}>Сбросить</button>}
+          {book.admin && <button onClick={() => book.edit(r)}>Изменить</button>}
+        </div>
+        {opened && (
+          <Calculator
+            r={r}
+            value={calc}
+            apply={setCalc}
+            close={() => show(false)}
+          />
+        )}
       </div>
     </article>
   );

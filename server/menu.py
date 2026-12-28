@@ -5,6 +5,7 @@ import os
 import re
 import time
 from threading import Lock
+from .catalog import category, kind
 from .workbook import workbook, photo_url, MAX_ARCHIVE
 from pathlib import Path
 from urllib.parse import quote
@@ -48,7 +49,7 @@ def download():
                 return workbook(response.content)
         except requests.RequestException:
             pass
-        response = google().get(sheets_url(sheet, "'ТТК'!A1:I"), timeout=8)
+        response = google().get(sheets_url(sheet, "'ТТК'!A1:L"), timeout=8)
         response.raise_for_status()
         return response.json()["values"], {}
     if os.getenv("ALLOW_CSV") != "1":
@@ -90,7 +91,13 @@ def parse(rows):
         if not cat or not title or not items or rid in seen:
             raise ValueError("Invalid or duplicate recipe")
         seen.add(rid)
-        result.append(dict(id=rid, cat=cat, name=title, items=items, method=method,
+        extra = {k.strip().lower():v.strip() for k,v in zip(rows[0][9:12],row[9:12])}
+        volume = extra.get("выход (мл)", "").replace(",",".")
+        clip = extra.get("360", "") or extra.get("360°", "")
+        result.append(dict(id=rid, cat=category(cat,title), name=title, items=items, method=method,
+                           tags=extra.get("теги",""), prep=kind(cat,title),
+                           yieldMl=float(volume) if re.fullmatch(r"\d{1,7}(?:\.\d{1,6})?",volume) and 0<float(volume)<=1000000 else "",
+                           orbit=clip if clip=="highball" or photo_url(clip) else "",
                            glass=glass, garnish=garnish, note=note,
                            photo=photo if re.fullmatch(r"embedded:[a-f0-9]{64}", photo) else photo_url(photo)))
     return result

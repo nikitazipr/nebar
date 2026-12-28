@@ -11,14 +11,14 @@
   --gap: 48px;
   --big: 64px;
   --jump: 96px;
-  --ink: #25151c;
-  --sub: #735661;
-  --paper: #fdf4f7;
-  --layer: #f7e6ec;
-  --white: #fffcfd;
-  --berry: #a52563;
-  --lime: #cdd369;
-  --line: #e8d4dc;
+  --ink: #1e1e1a;
+  --sub: #595850;
+  --paper: #f2f1ec;
+  --layer: #e9e6db;
+  --white: #fffefa;
+  --accent: #66511b;
+  --gold: #e3d49e;
+  --line: #dcd9ce;
   --tap: 120ms;
   --change: 240ms;
   --slow: 400ms;
@@ -31,7 +31,7 @@
   background: var(--paper);
   font-synthesis: none;
   -webkit-tap-highlight-color: transparent;
-  scrollbar-color: #dcaec3 transparent;
+  scrollbar-color: #908c7e transparent;
   scrollbar-width: thin;
 }
 body,
@@ -69,7 +69,7 @@ h3 {
 h1 sup {
   font-size: 17px;
   letter-spacing: 0;
-  color: var(--berry);
+  color: var(--accent);
   vertical-align: top;
   display: inline-block;
   padding-top: var(--xs);
@@ -120,7 +120,7 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid var(--berry);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 button svg,
@@ -143,11 +143,11 @@ button.icon {
   padding: 0;
 }
 button.icon[aria-pressed="true"] {
-  color: var(--berry);
+  color: var(--accent);
 }
 button.primary,
 a.primary {
-  background: var(--berry);
+  background: var(--accent);
   color: white;
   min-height: 52px;
   width: 100%;
@@ -155,11 +155,11 @@ a.primary {
 }
 button.plain {
   background: transparent;
-  color: var(--berry);
+  color: var(--accent);
   width: 100%;
 }
 mark {
-  background: #e6eb96;
+  background: #f3df96;
   border-radius: 4px;
   color: var(--ink);
 }
@@ -201,8 +201,8 @@ nav,
   gap: var(--s);
 }
 .logo img {
-  width: 38px;
-  height: 38px;
+  width: 100px;
+  height: auto;
 }
 nav {
   gap: var(--xs);
@@ -215,7 +215,7 @@ nav button {
 }
 nav button[aria-current] {
   background: var(--layer);
-  color: var(--berry);
+  color: var(--accent);
 }
 .user {
   justify-self: end;
@@ -226,7 +226,7 @@ nav button[aria-current] {
   width: 40px;
   padding: 0;
   border-radius: 50%;
-  background: var(--lime);
+  background: var(--gold);
   color: var(--ink);
   font-size: 19px;
 }
@@ -264,7 +264,7 @@ nav button[aria-current] {
   color: var(--ink);
 }
 .book-top .icon[aria-pressed="true"] {
-  background: var(--berry);
+  background: var(--accent);
   color: white;
 }
 .search {
@@ -273,10 +273,10 @@ nav button[aria-current] {
   padding: var(--xs) var(--s) var(--xs) var(--l);
   gap: var(--s);
   color: var(--sub);
-  box-shadow: 0 2px 8px #66244108;
+  box-shadow: 0 2px 8px #17170f08;
 }
 .search:focus-within {
-  outline: 2px solid var(--berry);
+  outline: 2px solid var(--accent);
 }
 input,
 select {
@@ -351,7 +351,7 @@ input::-webkit-search-cancel-button {
 .open img {
   object-fit: contain;
   flex: none;
-  filter: drop-shadow(1px 4px 3px #69354921);
+  filter: drop-shadow(1px 4px 3px #332b1321);
 }
 .open span {
   display: grid;
@@ -372,10 +372,10 @@ input::-webkit-search-cancel-button {
   font-weight: 400;
 }
 .entry.selected {
-  background: #f3d5e3;
+  background: #e8dfc3;
 }
 .entry.selected strong {
-  color: #862051;
+  color: #524418;
 }
 .detail,
 .recipe {
@@ -391,10 +391,10 @@ input::-webkit-search-cancel-button {
 .empty-art {
   background: radial-gradient(
     ellipse at var(--glow-x, 67%) 91%,
-    #e0e58a 0%,
-    #f8d7d9 22%,
-    #f6bfd7 58%,
-    #eea5c7 100%
+    #e3cb92 0%,
+    #e9dfc3 22%,
+    #ede9df 58%,
+    #e2dfd5 100%
   );
   position: relative;
   isolation: isolate;
@@ -420,7 +420,7 @@ input::-webkit-search-cancel-button {
   hyphens: auto;
 }
 .recipe-name .icon {
-  background: #fffcfdd9;
+  background: #fffefad9;
   color: var(--ink);
 }
 .model {
@@ -434,7 +434,7 @@ input::-webkit-search-cancel-button {
   content: "";
   position: absolute;
   inset: 87% 23% 0 14%;
-  background: radial-gradient(ellipse, #883c4570, transparent 67%);
+  background: radial-gradient(ellipse, #65482070, transparent 67%);
   z-index: -1;
 }
 .model canvas,
@@ -511,7 +511,7 @@ input::-webkit-search-cancel-button {
   font-weight: 700;
 }
 .notice {
-  background: #eef0b9;
+  background: #eee5c8;
   padding: var(--l);
   border-radius: 16px;
   margin-block: var(--l);
@@ -549,7 +549,7 @@ dialog.wide {
   width: min(94vw, 720px);
 }
 dialog::backdrop {
-  background: #25151c80;
+  background: #1e1e1a80;
   animation: fade var(--change) var(--out);
 }
 dialog.closing {
@@ -660,12 +660,12 @@ select {
 }
 .clock {
   height: 100%;
-  background: var(--berry);
+  background: var(--accent);
   transform-origin: left;
   transition: transform var(--slow) var(--ease);
 }
 progress {
-  accent-color: var(--berry);
+  accent-color: var(--accent);
   height: 12px;
 }
 .result {
@@ -713,12 +713,12 @@ dialog .result {
 @media (hover: hover) {
   button:not(:disabled, .entry > *, .ingredient-step):hover,
   a.primary:hover {
-    background: #eac6d7;
-    color: #78204b;
+    background: #e4ddc9;
+    color: #473710;
   }
   button.primary:hover,
   a.primary:hover {
-    background: #821a4d;
+    background: #514217;
     color: white;
   }
 }
@@ -773,8 +773,8 @@ dialog .result {
     gap: var(--xs);
   }
   .logo img {
-    width: 34px;
-    height: 34px;
+    width: 84px;
+    height: auto;
   }
   .user {
     gap: var(--s);
@@ -790,7 +790,7 @@ dialog .result {
     justify-content: space-evenly;
     background: var(--white);
     padding: var(--s) var(--s) calc(var(--s) + env(safe-area-inset-bottom));
-    box-shadow: 0 -4px 20px #592a3d09;
+    box-shadow: 0 -4px 20px #16160f09;
   }
   nav button {
     font-size: 14px;
@@ -921,9 +921,9 @@ dialog .result {
   .list .entry:first-child {
     background: radial-gradient(
       ellipse at 16% 90%,
-      #e1e78f,
-      #f9d6dc 33%,
-      #f5bfd8 80%
+      #e6cf93,
+      #ede3c8 33%,
+      #ebe8df 80%
     );
     padding-right: var(--s);
     margin-bottom: var(--s);
@@ -943,10 +943,10 @@ dialog .result {
   }
   .entry:first-child .open small,
   .entry:first-child .icon {
-    color: #61233d;
+    color: #554b32;
   }
   .entry:first-child .icon[aria-pressed="true"] {
-    color: var(--berry);
+    color: var(--accent);
   }
   .entry:not(:first-child) .open strong {
     white-space: normal;
@@ -1021,67 +1021,64 @@ dialog .result {
   object-fit: contain;
 }
 :root[data-theme="dark"] {
-  --paper: #210f1d;
-  --white: #321b2b;
-  --ink: #fff4f8;
-  --sub: #d0b9c5;
-  --layer: #3b2c38;
-  --berry: #ffa2ce;
-  --lime: #d2db78;
-  --line: #594455;
-  scrollbar-color: #70455d transparent;
-}
-:root[data-theme="dark"] .logo img {
-  filter: brightness(1.65) saturate(0.74);
+  --paper: #0b0b0a;
+  --white: #191918;
+  --ink: #f5f3eb;
+  --sub: #c2bfb3;
+  --layer: #2b2b28;
+  --accent: #ead281;
+  --gold: #d9c785;
+  --line: #44443e;
+  scrollbar-color: #757367 transparent;
 }
 :root[data-theme="dark"] .avatar,
 :root[data-theme="dark"] mark,
 :root[data-theme="dark"] .filters button[aria-pressed="true"],
 :root[data-theme="dark"] .book-top .icon[aria-pressed="true"],
 :root[data-theme="dark"] .primary {
-  color: #24141e;
+  color: #19180f;
 }
 :root[data-theme="dark"] .filters button[aria-pressed="true"] {
-  background: var(--berry);
+  background: var(--accent);
 }
 :root[data-theme="dark"] .notice {
-  background: #393c21;
-  color: #eef3bf;
+  background: #373324;
+  color: #f4e8b7;
 }
 :root[data-theme="dark"] .recipe-name .icon {
-  background: #241923dc;
+  background: #151512dc;
 }
 :root[data-theme="dark"] .entry.selected {
-  background: #50293e;
+  background: #363325;
 }
 :root[data-theme="dark"] .entry.selected strong {
-  color: #ffd6e8;
+  color: #f6e9bc;
 }
 :root[data-theme="dark"] .stage,
 :root[data-theme="dark"] .empty-art {
   background: radial-gradient(
     ellipse at var(--glow-x, 67%) 91%,
-    #706139 0%,
-    #683b44 22%,
-    #552338 58%,
-    #3d1e31 100%
+    #594d2f 0%,
+    #39362c 22%,
+    #262621 58%,
+    #1e1e1c 100%
   );
 }
 :root[data-theme="dark"] .model:before {
-  background: radial-gradient(ellipse, #09030bbb, transparent 68%);
+  background: radial-gradient(ellipse, #0a0908bb, transparent 68%);
 }
 :root[data-theme="dark"] dialog::backdrop {
-  background: #080308b8;
+  background: #080807b8;
 }
 @media (hover: hover) {
   :root[data-theme="dark"]
     button:not(:disabled, .entry > *, .ingredient-step):hover {
-    background: #65354e;
+    background: #37362f;
     color: var(--ink);
   }
   :root[data-theme="dark"] .primary:hover {
-    background: #ffb8d8;
-    color: #24141e;
+    background: #f8df88;
+    color: #19180f;
   }
 }
 @media (max-width: 800px) {
@@ -1104,17 +1101,17 @@ dialog .result {
   :root[data-theme="dark"] .list .entry:first-child {
     background: radial-gradient(
       ellipse at 16% 90%,
-      #5c5431,
-      #603049 46%,
-      #462138
+      #504832,
+      #302f27 46%,
+      #22221f
     );
   }
   :root[data-theme="dark"] .entry:first-child .open small,
   :root[data-theme="dark"] .entry:first-child .icon {
-    color: #ffe0ef;
+    color: #e2dfd2;
   }
   :root[data-theme="dark"] .entry:first-child .icon[aria-pressed="true"] {
-    color: var(--berry);
+    color: var(--accent);
   }
 }
 @media (max-width: 360px) {
@@ -1181,7 +1178,7 @@ dialog .result {
   font-size: 16px;
 }
 .member-id span:first-child {
-  color: var(--berry);
+  color: var(--accent);
 }
 .member-actions {
   margin-top: var(--l);
@@ -1237,7 +1234,7 @@ dialog .result {
   .entry .open:hover,
   :root[data-theme] .entry .open:hover strong,
   .entry .icon:hover {
-    color: var(--berry);
+    color: var(--accent);
   }
 }
 
@@ -1292,10 +1289,10 @@ dialog .result {
   background: var(--step);
 }
 .ingredient-step + .ingredient-step {
-  box-shadow: inset 1px 0 #30182436;
+  box-shadow: inset 1px 0 #24221b36;
 }
 .ingredient-step:focus-visible {
-  outline: 2px solid #38162c;
+  outline: 2px solid #24221b;
   outline-offset: -3px;
 }
 @media (hover: hover) {
@@ -1318,7 +1315,7 @@ dialog .result {
   height: var(--s);
   transform: translate(calc(var(--step-x) - 50%), calc(var(--step-y) - 50%));
   border-radius: 50%;
-  background: #301824;
+  background: #24221b;
   pointer-events: none;
   transition: transform var(--change) var(--ease);
   animation: fade var(--tap) var(--out);
@@ -1335,7 +1332,7 @@ dialog .result {
   border-radius: 16px;
   color: var(--white);
   background: var(--ink);
-  box-shadow: 0 4px 16px #16041124;
+  box-shadow: 0 4px 16px #13120a24;
   pointer-events: none;
 }
 .ingredient-value {
@@ -1395,4 +1392,289 @@ dialog .result {
 .items.ordered > .current {
   border-radius: 12px;
   background: color-mix(in srgb, var(--step) 22%, var(--white));
+}
+.directory > .filters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.directory > .filters button {
+  flex: none;
+  white-space: nowrap;
+}
+.dialog-inner > .filters {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+@media (min-width: 801px) {
+  .directory > .filters {
+    flex-wrap: wrap;
+    gap: var(--xs);
+    max-height: 25%;
+  }
+  .directory > .filters button {
+    font-size: 15px;
+    padding-inline: var(--m);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+.views,
+.quick,
+.recipe-tools,
+.edit-order,
+.orbit-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s);
+}
+.views {
+  justify-content: center;
+  padding: var(--xs) 0 var(--m);
+  gap: var(--xs);
+}
+.views button {
+  min-width: 48px;
+  min-height: 36px;
+  font-size: 15px;
+  padding: var(--xs) var(--m);
+  background: var(--white);
+  color: var(--ink);
+}
+.views button[aria-pressed="true"],
+.quick button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--white);
+}
+.orbit {
+  position: relative;
+}
+.orbit .model {
+  touch-action: pan-y;
+  cursor: grab;
+}
+.orbit .model:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -4px;
+}
+.orbit video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.orbit video.source-clip {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.orbit .model canvas {
+  object-fit: contain;
+  pointer-events: none;
+}
+.orbit-actions {
+  position: absolute;
+  right: var(--l);
+  bottom: var(--s);
+  flex-direction: column;
+}
+.orbit-actions button.icon {
+  background: var(--white);
+  color: var(--ink);
+}
+.orbit-error {
+  display: grid;
+  place-items: center;
+  padding-inline: var(--l);
+}
+.ingredient-bar .portion {
+  padding: var(--xs) 0 var(--xs) var(--xs);
+  background: transparent;
+  font-weight: 400;
+  color: var(--sub);
+  min-height: 32px;
+  min-width: 0;
+}
+.ingredient-bar .portion svg {
+  width: 16px;
+  height: 16px;
+}
+.ingredient-bar .portion span {
+  overflow-wrap: anywhere;
+}
+.recipe-tools {
+  margin-top: var(--l);
+  flex-wrap: wrap;
+}
+.recipe-tools button {
+  flex: auto;
+}
+.tags {
+  margin-top: var(--l);
+  overflow-wrap: anywhere;
+}
+.calc,
+.editor,
+.editor form,
+.editor label,
+.calc label {
+  display: grid;
+  min-width: 0;
+  gap: var(--m);
+  grid-template-columns: minmax(0, 1fr);
+}
+.editor label,
+.calc label {
+  gap: var(--xs);
+}
+.editor label.check {
+  display: flex;
+  align-items: center;
+  gap: var(--s);
+}
+.check input {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--accent);
+}
+.editor :is(input, textarea),
+.calc input,
+.member-form input,
+.gate input,
+select {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px #838175;
+}
+textarea {
+  font: inherit;
+  resize: vertical;
+  padding: var(--m);
+  border: 0;
+  border-radius: 12px;
+  width: 100%;
+  min-height: 88px;
+}
+.editor :is(input, textarea):focus-visible,
+.calc input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.editor .line .primary {
+  width: auto;
+  font-size: 16px;
+}
+.quick button {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s) var(--xs);
+}
+.calc .items,
+.calc .filters {
+  margin: 0;
+}
+.edit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--xs);
+  justify-content: space-between;
+  padding-block: var(--xs);
+}
+.edit-row .edit-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  display: grid;
+  justify-items: start;
+  justify-content: start;
+  background: transparent;
+  overflow-wrap: anywhere;
+  gap: var(--xs);
+  padding: var(--s);
+}
+.edit-name small {
+  font-weight: 400;
+}
+.edit-row:nth-child(odd) {
+  background: var(--paper);
+  border-radius: 12px;
+}
+.edit-item {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, 0.6fr) auto;
+  gap: var(--xs);
+}
+.edit-order {
+  gap: 0;
+}
+.edit-order .icon {
+  width: 36px;
+  height: 40px;
+}
+.editor summary {
+  cursor: pointer;
+  padding: var(--m);
+}
+.editor .danger {
+  color: #892f27;
+  background: #f6e0db;
+}
+:root[data-theme="dark"] .editor .danger {
+  color: #ffbbb1;
+  background: #402924;
+}
+.card-print {
+  width: 100%;
+  display: block;
+  border-radius: 16px;
+  margin-bottom: var(--l);
+}
+@media (max-width: 540px) {
+  .edit-item {
+    grid-template-columns: minmax(0, 1fr) minmax(92px, 0.6fr);
+  }
+  .edit-order {
+    grid-column: 1/-1;
+    justify-self: end;
+  }
+  .editor .line {
+    flex-wrap: wrap;
+  }
+  .editor .line .primary {
+    padding: var(--s) var(--m);
+  }
+  .ingredient-bar .portion span {
+    font-size: 15px;
+  }
+}
+@media (max-width: 1000px) and (min-width: 801px) {
+  .bar nav button {
+    padding-inline: var(--xs);
+  }
+  .bar nav {
+    gap: var(--xs);
+  }
+  .bar .logo img {
+    width: 84px;
+  }
+}
+@media (max-width: 410px) {
+  .bar nav {
+    gap: 0;
+    padding-inline: var(--xs);
+  }
+  .bar nav button {
+    font-size: 12px;
+    padding-inline: var(--xs);
+    min-width: 0;
+    flex: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit video {
+    animation: none;
+  }
 }

@@ -184,7 +184,7 @@ class Tests(unittest.TestCase):
         self.data.assert_not_called()
         mid = self.send("add",telegramId=20,name="Тест")["members"][0]["id"]
         chat("  ЧАЙ 1 ")
-        self.assertIn("1.25 мл",self.notify.call_args.kwargs["text"])
+        self.assertTrue(self.notify.call_args.kwargs["photo"].startswith(b"\xff\xd8"))
         chat("ча")
         choices=self.notify.call_args.kwargs["reply_markup"]["inline_keyboard"]
         self.assertEqual(len(choices),9)
@@ -257,11 +257,10 @@ class Tests(unittest.TestCase):
             return [button for row in result["reply_markup"]["inline_keyboard"] for button in row]
 
         home = message("/menu")["reply_markup"]
-        for row in home["keyboard"]:
-            self.assertEqual(len(row), 3)
+        self.assertEqual(list(map(len, home["keyboard"])), [3, 2])
         labels = [b["text"] for row in home["keyboard"] for b in row]
-        self.assertEqual(labels, ["Избранное", "Поиск", "Недавние", "Случайный", "Мой ID", "Полезное"])
-        self.assertEqual(home["keyboard"][1][2], {
+        self.assertEqual(labels, ["Избранное", "Поиск", "Недавние", "Случайный", "Полезное"])
+        self.assertEqual(home["keyboard"][1][1], {
             "text": "Полезное", "web_app": {"url": "https://onclinic.kz/proktologiya"}
         })
         self.assertEqual(message("Полезное")["reply_markup"], home)  # Old text-only keyboard.
@@ -269,7 +268,7 @@ class Tests(unittest.TestCase):
         core.webhook({"message": {"chat": {"type": "private", "id": 20},
                       "web_app_data": {"button_text": "Полезное", "data": "ignored"}}}, "expected")
         self.notify.assert_not_called()
-        for result in (callback("menu:home"), message("Меню"), message("Мой ID"), message("Поиск")):
+        for result in (callback("menu:home"), message("Меню"), message("/id"), message("Поиск")):
             self.assertEqual(result["reply_markup"], home)
         self.assertIn("закрыт", message("Избранное")["text"])
         self.assertIn("Пришлите",callback("menu:search")["text"])
@@ -336,6 +335,101 @@ class Tests(unittest.TestCase):
             self.send("view",id="missing")
         with self.assertRaises(core.Error):
             self.send("favorite",id=ids[0],saved="true")
+
+    def test_catalog_management(self):
+        def change(old, op, rid=None, **fields):
+            return self.send("editRecipe", operation=op, version=old["editVersion"], id=rid, recipe=fields)
+        self.send("add", telegramId=20,name="Тест")
+        self.send("open",20)
+        for action in ("catalog","card","editRecipe"):
+            with self.assertRaises(core.Error) as fail:
+                self.send(action,20)
+            self.assertEqual(fail.exception.status,403)
+        start=self.send("catalog")
+        new=change(start,"save",cat="ПФ",name="Тестовый сироп",tags="заготовка",items=[["Тест","50 мл"]],yieldMl=50)
+        rid=new["recipes"][-1]["id"]
+        self.assertTrue(new["recipes"][-1]["prep"])
+        with self.assertRaises(core.Error):
+            change(start,"remove",rid)
+        changed=change(new,"save",rid,cat="ПФ",name="Новый сироп",items=[["Тест","20 мл"]])
+        self.assertEqual(self.send("open",20)["recipes"][-1]["name"],"Новый сироп")
+        removed=change(changed,"remove",rid)
+        self.assertEqual(removed["trash"][0]["id"],rid)
+        restored=change(removed,"restore",rid)
+        self.assertEqual(restored["recipes"][-1]["id"],rid)
+        base=restored["recipes"][0]
+        edited=change(restored,"save",base["id"],**{k:v for k,v in {**base,"name":"Другое имя"}.items() if k!="id"})
+        self.data.return_value[0]["method"]="Метод из таблицы"
+        fresh=self.send("catalog")
+        self.assertEqual(fresh["recipes"][0]["method"],"Метод из таблицы")
+        self.assertEqual(fresh["recipes"][0]["name"],"Другое имя")
+        reset=change(fresh,"reset",base["id"])
+        self.assertEqual(reset["recipes"][0]["name"],base["name"])
+        with self.assertRaises(core.Error):
+            change(reset,"save",cat="Тест",name="Невалидный",items=[],photo="file:///tmp")
+
+    def test_share_preview(self):
+        from server.photos import Preview, shared_image
+        parser = Preview()
+        parser.feed('<meta property="og:image" content="https://s10.iimage.su.example/s/1/f.jpg">')
+        self.assertIsNone(parser.image)
+        self.assertIsNone(shared_image("https://iimg.su/i/abc?next=example.com"))
+        url = "https://s10.iimage.su/s/12/example.jpg"
+        parser.feed(f'<meta property="og:image" content="{url}">')
+        self.assertEqual(parser.image,url)
+
+    def test_keywords_and_categories(self):
+        from server.search import find_drinks
+        r={**self.data.return_value[0],"name":"Alpha Test","tags":"персик","items":[["Bacardi Blanca","10 мл"]]}
+        for q in ("ром","rum","bakardi","бакарди","персик","persik","at","bacardi персик"):
+            self.assertEqual(find_drinks([r],q),[r],q)
+        self.assertEqual(find_drinks([r],"виски"),[])
+        self.assertFalse(find_drinks([{**r,"items":[["Ромашка","1 г"]]}],"ром"))
+        parsed=menu.parse([HEADER+["Теги","Выход (мл)","360°"],
+            ["Своя категория"]+ROWS[1][1:]+["зима","10,5","highball"]])
+        self.assertEqual(parsed[0]["cat"],"Своя категория")
+        self.assertEqual(parsed[0]["tags"],"зима")
+        self.assertEqual(parsed[0]["yieldMl"],10.5)
+
+    def test_group(self):
+        import io
+        from PIL import Image
+        def search(text,uid=20):
+            core.webhook({"message":{"text":text,"from":{"id":uid},
+                "is_topic_message":True,"message_thread_id":8,"chat":{"type":"supergroup","id":-333}}},"expected")
+            return self.notify.call_args
+        search("Чай")
+        self.notify.assert_not_called()
+        search("@ngbartenderbot Чай")
+        self.data.assert_not_called()
+        key=self.send("add",telegramId=20,name="Тест")["members"][0]["id"]
+        command={"message_id":15,"text":"/search@ngbartenderbot","from":{"id":20},
+                 "chat":{"type":"group","id":-333}}
+        core.webhook({"message":command},"expected")
+        prompt=self.notify.call_args.kwargs
+        self.assertTrue(prompt["reply_markup"]["force_reply"])
+        core.webhook({"message":dict(command,text="Чай 1",reply_to_message={
+            "text":prompt["text"],"from":{"username":"ngbartenderbot"}})},"expected")
+        self.assertEqual(self.notify.call_args.args[0],"sendPhoto")
+        result=search("/search@ngbartenderbot Чай")
+        button=result.kwargs["reply_markup"]["inline_keyboard"][0][0]
+        self.assertTrue(button["callback_data"].startswith("grp:pick:"))
+        next_page=result.kwargs["reply_markup"]["inline_keyboard"][-2][0]["callback_data"]
+        core.webhook({"callback_query":{"id":"page","from":{"id":20},"message":{
+            "chat":{"type":"group","id":-333},"message_id":18,"text":result.kwargs["text"]},
+            "data":next_page}},"expected")
+        self.assertIn("Страница 2",self.notify.call_args.kwargs["text"])
+        out=search("@ngbartenderbot Чай 1")
+        self.assertEqual(out.args[0],"sendPhoto")
+        self.assertEqual(out.kwargs["chat_id"],-333)
+        self.assertEqual(out.kwargs["message_thread_id"],8)
+        self.assertEqual(Image.open(io.BytesIO(out.kwargs["photo"])).size,(1440,1440))
+        self.send("decide",id=key,state="ban")
+        self.notify.reset_mock()
+        core.webhook({"callback_query":{"id":"cb","message":{"chat":{"type":"group","id":-333}},
+            "from":{"id":20},"data":button["callback_data"]}},"expected")
+        self.notify.assert_called_once()
+        self.assertEqual(self.notify.call_args.args[0],"answerCallbackQuery")
 
     def test_parse(self):
         result=menu.parse([HEADER,ROWS[1]+["Цена"],ROWS[2][:8]+["нет"]])

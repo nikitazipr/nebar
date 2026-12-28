@@ -1,22 +1,23 @@
 import { useEffect, useRef, useLayoutEffect } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import { haptic } from "./api";
 
 const colors = [
-  "#ff99b9",
-  "#ffc17c",
-  "#efe281",
-  "#b8dc7c",
-  "#7ed8c7",
-  "#91caff",
-  "#beaaff",
-  "#f2a5e1",
-  "#f69a81",
+  "#cf9090",
+  "#dfb07d",
+  "#e3ce85",
+  "#acba82",
+  "#82b8a8",
+  "#89acc8",
+  "#aa9ec9",
+  "#c598b8",
+  "#d29775",
 ];
 export function stepColor(i) {
   return colors[i % colors.length];
 }
 
-export function IngredientBar({ items, active, select }) {
+export function IngredientBar({ items, active, select, label, calculate }) {
   const ref = useRef(null);
   const current = items[active];
   useLayoutEffect(() => {
@@ -82,7 +83,14 @@ export function IngredientBar({ items, active, select }) {
     >
       <div className="line">
         <h3>Состав</h3>
-        <span>На 1 порцию</span>
+        <button
+          className="portion"
+          aria-label="Рассчитать объём"
+          onClick={calculate}
+        >
+          <span>{label || "На 1 порцию"}</span>
+          <SlidersHorizontal size={16} />
+        </button>
       </div>
       <div className="ingredient-track" style={{ "--steps": items.length }}>
         {items.map(([name, amount], i) => (

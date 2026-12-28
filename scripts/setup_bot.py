@@ -16,10 +16,15 @@ bot("setWebhook", url=url + "/api", secret_token=secret,
 bot("setChatMenuButton", menu_button={"type": "web_app", "text": "Книга", "web_app": {"url": url}})
 commands = [
     ("menu", "Меню с кнопками"), ("start", "Открыть книгу рецептов"),
-    ("favorites", "Избранное"), ("search", "Поиск по названию"),
+    ("favorites", "Избранное"), ("search", "Поиск по названию, составу или тегам"),
     ("recent", "Недавние"), ("random", "Случайный напиток"), ("id", "Мой Telegram ID")
 ]
 bot("setMyCommands", commands=[{"command": k, "description": v} for k,v in commands])
+scope = {"type": "all_group_chats"}
+group_commands = [{"command": "search", "description": "Найти напиток по названию, составу или тегам"}]
+bot("setMyCommands", scope=scope, commands=group_commands)
+if bot("getMyCommands", scope=scope) != group_commands:
+    raise SystemExit("Команда поиска в группах не подтверждена")
 if bot("getWebhookInfo")["url"] != url + "/api":
     raise SystemExit("Вебхук не подтверждён")
 button = bot("getChatMenuButton")
