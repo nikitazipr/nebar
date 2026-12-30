@@ -25,13 +25,13 @@ import {
   Model,
   Notice,
   Recipe,
-  imagePath,
   norm,
 } from "./ui";
 import { Study, Quiz, Results, Admin } from "./training";
 import "./main.css";
 import { useLibrary } from "./library";
 import { ThemeButton } from "./theme";
+import { stillPath } from "./still";
 import { Photo } from "./photos";
 
 const tabs = [
@@ -216,14 +216,8 @@ function Catalog({ book, filter, setFilter, prep, manage }) {
               >
                 <Photo thumbnail r={r} key={r.photo}>
                   <picture>
-                    {shown[0] === r && (
-                      <source
-                        media="(max-width: 800px)"
-                        srcSet={imagePath(r, true)}
-                      />
-                    )}
                     <img
-                      src={imagePath(r)}
+                      src={stillPath(r)}
                       alt=""
                       width="56"
                       height="64"

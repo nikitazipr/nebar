@@ -1,16 +1,24 @@
 import React, { useState } from "react";
 import { Modal } from "./ui";
-import { portion, liquidSum } from "./portion";
+import { portion, liquidSum, batchSizes } from "./portion";
 
 export function Calculator({ r, value, apply, close }) {
   const [mode, change] = useState(value?.mode || (r.prep ? "ml" : "count"));
   const [count, setCount] = useState(value?.count || "1");
   const sum = liquidSum(r.items);
-  const [base, setBase] = useState(value?.base || String(r.yieldMl || sum));
+  const [base, setBase] = useState(
+    value?.base || String(r.yieldMl || (r.prep ? "" : sum)),
+  );
   const [target, setTarget] = useState(value?.target || "1000");
   const ml = mode === "ml";
   const calc = portion(r.items, ml ? target : count, ml ? base : "1");
   const label = ml ? target + " мл" : count + " порц.";
+  const batches = r.prep && ml ? batchSizes(base) : [];
+  const quick = !ml
+    ? [1, 2, 5, 10]
+    : batches.length
+      ? batches
+      : [250, 500, 1000, 2000];
   return (
     <Modal title="Расчёт состава" close={close}>
       <div className="calc">
@@ -42,7 +50,7 @@ export function Calculator({ r, value, apply, close }) {
             </label>
             {!r.yieldMl && (
               <small>
-                {sum
+                {sum && !r.prep
                   ? "Сумма указанных жидкостей — " +
                     sum +
                     " мл. Проверьте фактический выход."
@@ -69,7 +77,7 @@ export function Calculator({ r, value, apply, close }) {
           </label>
         )}
         <div className="quick">
-          {(ml ? [250, 500, 1000, 2000] : [1, 2, 5, 10]).map((n) => (
+          {quick.map((n) => (
             <button
               key={n}
               aria-pressed={String(n) === (ml ? target : count)}
@@ -81,7 +89,11 @@ export function Calculator({ r, value, apply, close }) {
         </div>
         {calc ? (
           <>
-            <dl className="items">
+            <dl
+              className="items"
+              aria-live="polite"
+              aria-label={"Состав на " + label}
+            >
               {calc.items.map(([n, d], i) => (
                 <div key={i}>
                   <dt>{n}</dt>
@@ -94,7 +106,11 @@ export function Calculator({ r, value, apply, close }) {
             )}
           </>
         ) : (
-          <p role="alert">Введите положительные значения.</p>
+          <p role="alert">
+            {ml && !base.trim()
+              ? "Укажите исходный выход в мл."
+              : "Введите число больше нуля."}
+          </p>
         )}
         <button
           className="primary"

@@ -447,6 +447,9 @@ input::-webkit-search-cancel-button {
   touch-action: pan-y;
   cursor: grab;
 }
+.model.still img {
+  cursor: default;
+}
 .model canvas:active {
   cursor: grabbing;
 }

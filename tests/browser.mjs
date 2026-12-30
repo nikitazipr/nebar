@@ -59,6 +59,8 @@ try {
   await click("Избранное");
   if (!initiallySaved) await toggle();
   assert.equal(await button("Рассмотреть в 3D").count(), 0);
+  await page.locator(".detail .stage img").first().waitFor();
+  await click("3D");
   await page.locator(".detail .stage canvas").waitFor();
   await page.locator(".detail .ingredient-step").first().click();
   await page.locator(".detail .ingredient-tip").waitFor();

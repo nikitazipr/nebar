@@ -266,7 +266,7 @@ export function Editor({ editing, changed }) {
               />
               <input
                 aria-label={"Количество " + (i + 1)}
-                placeholder="Кол-во, ед."
+                placeholder="100 г или 50 мл"
                 maxLength={140}
                 value={dose}
                 onChange={(e) => change(i, 1, e.target.value)}

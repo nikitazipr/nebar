@@ -2,18 +2,9 @@ import { Editor } from "./Editor";
 import { Members } from "./access";
 import React, { useEffect, useState, useRef } from "react";
 import { RotateCcw, Timer } from "lucide-react";
-import { Photo } from "./photos";
+import { Still } from "./Presentation";
 import { api, haptic } from "./api";
-import {
-  useSaved,
-  Modal,
-  Categories,
-  Model,
-  Notice,
-  Contents,
-  Icon,
-  imagePath,
-} from "./ui";
+import { useSaved, Modal, Categories, Notice, Contents, Icon } from "./ui";
 
 export function Study({ book }) {
   const [stats, save] = useSaved("ng.study." + book.uid, {});
@@ -64,11 +55,7 @@ export function Study({ book }) {
         <progress max={pool.length} value={known} />
       </div>
       <div className="study face" key={r.id + flipped}>
-        {!flipped && (
-          <Photo r={r} key={r.id + r.photo}>
-            <Model r={r} />
-          </Photo>
-        )}
+        {!flipped && <Still r={r} />}
         <h2>{r.name}</h2>
         {flipped ? (
           <>
@@ -191,7 +178,7 @@ export function Quiz({ book, lock }) {
         <>
           <Categories list={book.cats} value={category} change={set} />
           <div className="study">
-            <Model
+            <Still
               r={book.recipes.find((r) => !category || r.cat === category)}
             />
             <h2>Состав и дозировки</h2>

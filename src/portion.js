@@ -47,6 +47,15 @@ export function liquidSum(items) {
   }
   return total ? number(total, scale) : "";
 }
+// These values are shortcuts for the target, never a change to the source yield.
+export function batchSizes(base) {
+  const ratio = decimal(base);
+  if (!ratio?.[0]) return [];
+  const [n, d] = ratio;
+  return [1n, 2n, 3n, 4n]
+    .map((k) => number(n * k, d * 2n))
+    .filter((value) => decimal(value) && value.length <= 8);
+}
 export function portion(items, target, base) {
   const a = decimal(target),
     b = decimal(base);
@@ -56,17 +65,22 @@ export function portion(items, target, base) {
   const unknown = [];
   const scaled = items.map(([name, dose], i) => {
     if (x === y) return [name, dose];
-    const m = dose.match(
-      /^(\d+(?:[.,]\d+)?)(\s*(?:мл|ml|л|l|cl|сл|г|гр|кг|kg|g|шт|кап(?:ель|ли|ля)?|д[еэ]ш(?:а|ей)?|пак|порц(?:ия|ии)?|ч\.л|ст\.л)\.?)\s*(?:\((\d+(?:[.,]\d+)?)\s+([^()\d]+)\))?$/iu,
-    );
-    if (!m || !decimal(m[1]) || (m[3] && !decimal(m[3]))) {
-      unknown.push(i);
-      return [name, "По ТТК: " + (dose || "не указано")];
-    }
     const apply = (v) => {
       const [n, d] = decimal(v);
       return number(n * x, d * y);
     };
+    // Admin-entered quantities can be bare numbers. Preserve that convention
+    // without inventing grams or millilitres for an unknown unit.
+    if (decimal(dose)) return [name, apply(dose)];
+    const m = String(dose ?? "")
+      .trim()
+      .match(
+        /^(\d+(?:[.,]\d+)?)(\s*(?:мл|ml|л|l|cl|сл|г|гр|кг|kg|g|шт|кап(?:ель|ли|ля)?|д[еэ]ш(?:а|ей)?|пак|порц(?:ия|ии)?|ч\.л|ст\.л)\.?)\s*(?:\((\d+(?:[.,]\d+)?)\s+([^()\d]+)\))?$/iu,
+      );
+    if (!m || !decimal(m[1]) || (m[3] && !decimal(m[3]))) {
+      unknown.push(i);
+      return [name, "По ТТК: " + (dose || "не указано")];
+    }
     return [
       name,
       apply(m[1]) + m[2] + (m[3] ? " (" + apply(m[3]) + " " + m[4] + ")" : ""),

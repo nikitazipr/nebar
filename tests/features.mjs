@@ -4,7 +4,44 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { portion } from "../src/portion.js";
+import { portion, batchSizes } from "../src/portion.js";
+import { appearance } from "../src/still.js";
+assert.deepEqual(batchSizes("600"), ["300", "600", "900", "1200"]);
+assert.deepEqual(
+  portion(
+    [
+      ["A", "125"],
+      ["B", " 12,5 "],
+      ["C", "20 гр"],
+    ],
+    "900",
+    "600",
+  ).items,
+  [
+    ["A", "187.5"],
+    ["B", "18.75"],
+    ["C", "30 гр"],
+  ],
+);
+assert.equal(portion([["A", "1"]], "200", "600").items[0][1], "1/3");
+assert.equal(portion([["A", "1"]], "300", "0"), null);
+const cup = appearance({
+  name: "Чай",
+  glass: "Айриш",
+  garnish: "Лимон",
+  method: "Без льда",
+});
+assert.equal(cup.type, "irish");
+assert.equal(cup.fruit, "lemon");
+assert.equal(cup.ice, "none");
+assert.equal(
+  appearance({ name: "Тест", glass: "Гибралтар" }).type,
+  "gibraltar",
+);
+assert.equal(
+  appearance({ name: "Тест", items: [["Лимон", "1 г (1 слайс)"]] }).fruit,
+  "lemon",
+);
 assert.equal(portion([["A", "1 мл"]], "1", "3").items[0][1], "1/3 мл");
 assert.deepEqual(
   portion(
@@ -67,6 +104,8 @@ try {
     assert.equal(await p.locator(".entry").count(), 1);
   }
   await p.locator(".entry .open").first().click();
+  await p.locator("dialog .still img").evaluate((el) => el.decode());
+  assert.equal(await p.locator("dialog canvas").count(), 0);
   await click("360°");
   await p.waitForFunction(
     () =>
@@ -94,9 +133,12 @@ try {
   await click("ПФ");
   await click("Добавить ПФ");
   await input("Название").fill("Тестовая заготовка");
-  await input("Ингредиент 1").fill("Вода");
-  await input("Количество 1").fill("125 мл");
-  await input("Выход, мл").fill("100");
+  await input("Ингредиент 1").fill("Сахар");
+  await input("Количество 1").fill("120");
+  await click("Ингредиент");
+  await input("Ингредиент 2").fill("Ягоды");
+  await input("Количество 2").fill("480");
+  await input("Выход, мл").fill("600");
   await shot("editor");
   await click("Сохранить");
   await click("Карточка · Тестовая заготовка");
@@ -106,12 +148,32 @@ try {
   await p.keyboard.press("Escape");
   await p.locator(".entry .open").first().click();
   await click("Рассчитать объём");
-  assert.equal(await input("Исходный выход, мл").inputValue(), "100");
-  await click("Показать в рецепте");
-  assert.equal(
-    await p.locator("dialog .items dd").first().textContent(),
-    "1250 мл",
-  );
+  for (const n of [300, 600, 900, 1200, 450]) {
+    assert.equal(await input("Исходный выход, мл").inputValue(), "600");
+    if (n === 450) await input("Нужный объём, мл").fill(String(n));
+    else await click(String(n));
+    const expected = [String(n / 5), String((n * 4) / 5)];
+    assert.deepEqual(
+      await p.locator(".calc .items dd").allTextContents(),
+      expected,
+    );
+    if (n === 900) await shot("prep-scale");
+    await click("Показать в рецепте");
+    assert.deepEqual(
+      await p.locator("dialog .items dd").allTextContents(),
+      expected,
+    );
+    assert.equal(
+      await p.locator("dialog .portion span").textContent(),
+      n + " мл",
+    );
+    await click("Рассчитать объём");
+  }
+  await click("Сбросить расчёт");
+  assert.deepEqual(await p.locator("dialog .items dd").allTextContents(), [
+    "120",
+    "480",
+  ]);
   await click("Изменить");
   await input("Название").fill("Заготовка два");
   await click("Сохранить");

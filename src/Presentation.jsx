@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pause, Play, RotateCcw } from "lucide-react";
-import { Model, imagePath } from "./ui";
+import { Model } from "./ui";
 import { Photo } from "./photos";
+import { stillPath } from "./still";
 import { look } from "./style";
 
 import { turntable } from "./turntable";
@@ -232,9 +233,21 @@ function Orbit({ src, name, tone }) {
   );
 }
 
+export function Still({ r }) {
+  if (!r) return null;
+  return (
+    <Photo r={r} key={r.id + r.photo}>
+      <div className="model still">
+        <img src={stillPath(r)} alt={"Иллюстрация · " + r.name} />
+      </div>
+    </Photo>
+  );
+}
+
 export function Presentation({ r }) {
   const [selected, select] = useState("");
-  const view = selected || (r.photo ? "2D" : "3D");
+  if (r.prep) return <Still r={r} />;
+  const view = selected || "2D";
   const variant = look(r);
   const clip =
     r.orbit ||
@@ -245,15 +258,10 @@ export function Presentation({ r }) {
     /коктейл|cocktail/i.test(r.cat)
       ? "highball"
       : "");
-  const still = (
-    <div className="model">
-      <img src={imagePath(r, true)} alt={"Иллюстрация · " + r.name} />
-    </div>
-  );
   return (
     <>
       {view === "2D" ? (
-        <Photo r={r}>{still}</Photo>
+        <Still r={r} />
       ) : view === "360°" && clip ? (
         <Orbit src={clip} name={r.name} tone={variant.tone} />
       ) : (
