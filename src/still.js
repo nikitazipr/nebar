@@ -1,5 +1,4 @@
-// Only the visual cues leave the recipe. No ingredient names or user-provided
-// markup are inserted into the SVG.
+// Match only visual features. Product names and quantities stay out of image URLs.
 const forms = [
   ["irish", /айриш|irish/],
   ["gibraltar", /гибрал|gibralt/],
@@ -146,286 +145,149 @@ export function appearance(r) {
   };
 }
 
-// Rim Y, inner half-width, floor Y, right wall down to its flat base.
-// The left wall is a reflection. Garnishes and the liquid follow these anchors.
-const profiles = {
-  tall: [49, 39, 210, "L34 204 Q33 210 28 210", 28],
-  gibraltar: [48, 46, 210, "L41 126 L32 204 Q31 210 25 210", 25],
-  rocks: [86, 60, 206, "L53 198 Q52 206 44 206", 44],
-  shot: [93, 39, 203, "L29 198 Q28 203 22 203", 22],
-  cup: [82, 59, 201, "L55 155 Q53 195 33 201", 33],
-  irish: [58, 49, 178, "L44 132 Q41 169 13 178", 13],
-  wine: [42, 53, 151, "C68 107 63 142 7 151", 7],
-  flute: [38, 28, 153, "Q28 142 5 153", 5],
-  coupe: [70, 78, 133, "C76 108 54 127 8 133", 8],
-  martini: [62, 79, 143, "L7 143", 7],
-  jar: [54, 40, 207, "L40 72 Q55 80 55 90 L55 196 Q55 207 45 207", 45],
+// Generic studio assets, described by vessel, representative colour and visible details.
+// Keep recipes out of the asset manifest. Only choose a picture after authorisation.
+const inventory = `gibraltar 4c190a lemon ice
+irish 660f23 cinn
+gibraltar a8aaa0 orange ice
+cup 8e4711
+tall dc4345 lemon ice
+rocks b72c13 peel orange ice
+tall aabd4d mint lime ice
+wine b72c13 orange ice
+jar b71644
+cup 873413
+cup 6b2210
+cup 839e3d
+cup 341711
+cup b71644 mint
+cup c3932f lemon mint
+cup 291681 lemon
+cup c4936d cinn
+cup cf661a mint
+tall aabd4d ice
+tall 9f1737 ice
+tall 512642 lemon mint ice
+tall 4c190a ice
+tall 97c4a5 ice
+tall 8f5220 mint lemon ice
+tall e0a722 ice
+tall 683e92 ice
+tall 291681 ice
+tall 42813c
+tall 688834 ice
+tall 488335
+tall 8ca541 lemon mint ice
+tall 8ca541 mint ice
+tall 8ca541 lemon mint ice
+tall df9227 ice
+tall e24d31 grapefruit ice
+tall e0a722 lemon ice
+jar efa116
+rocks 613d19 lime ice
+gibraltar df9227 ice
+rocks b72c13 ice
+tall 688834
+tall ac3442
+tall 9f1737 ice
+cup 873413
+cup 873413`;
+const rgb = (hex) =>
+  hex.startsWith("rgb(")
+    ? hex.match(/\d+/g).map(Number)
+    : hex
+        .replace("#", "")
+        .match(/../g)
+        .map((part) => parseInt(part, 16));
+const fruitNames = ["lemon", "lime", "orange", "grapefruit"];
+const photos = inventory
+  .trim()
+  .split("\n")
+  .map((row, index) => {
+    const [type, color, ...details] = row.trim().split(/\s+/);
+    return {
+      number: index + 1,
+      type,
+      rgb: rgb(color),
+      details,
+      fruit: fruitNames.find((f) => details.includes(f)) || "",
+    };
+  });
+const similar = {
+  shot: "rocks",
+  martini: "coupe",
+  flute: "wine",
+  gibraltar: "tall",
+  irish: "cup",
 };
-const fruitColors = {
-  lemon: ["#ffe553", "#f8c624"],
-  lime: ["#c8ed59", "#579729"],
-  orange: ["#ff9c22", "#ed6314"],
-  grapefruit: ["#ff7168", "#ffbe37"],
-};
-const repeat = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
-function wheel(fruit, decor, w, y) {
-  const [pulp, peel] = fruitColors[fruit];
-  // Put the cut at the lip, with the lower half hidden behind the glass.
-  if (/цедр|твист/.test(decor))
-    return (
-      '<path d="M' +
-      (w - 20) +
-      " " +
-      (y + 4) +
-      'q42 -30 34 -4t-13 28q-20 8 -9 -9" fill="none" stroke="' +
-      peel +
-      '" stroke-width="6" stroke-linecap="round"/>'
+// Compare hue separately: a dark cola and a dark green tea can be close in RGB.
+function colourDistance(a, b) {
+  const chroma = ([r, g, b]) => [r - (g + b) / 2, (Math.sqrt(3) * (g - b)) / 2];
+  const [x, y] = chroma(a),
+    [u, v] = chroma(b);
+  const saturation = Math.hypot(x, y) * Math.hypot(u, v);
+  const huePenalty =
+    (120 * (saturation - x * u - y * v)) / Math.max(7000, saturation);
+  return Math.hypot(...a.map((c, i) => c - b[i])) + huePenalty;
+}
+function options(r) {
+  const { type, ice, fruit, decor, bottom } = appearance(r);
+  const color = rgb(bottom);
+  const details = [];
+  if (ice !== "none") details.push("ice");
+  if (/мят|базил/.test(decor) || r.items?.some(([n]) => /мят/i.test(n)))
+    details.push("mint");
+  if (/кориц/.test(decor)) details.push("cinn");
+  if (/цедр|твист/.test(decor)) details.push("peel");
+  if (/чипс|сушен/.test(decor)) details.push("dry");
+  const candidates = photos.filter((p) => p.type === type);
+  const pool = candidates.length
+    ? candidates
+    : photos.filter((p) => p.type === (similar[type] || "tall"));
+  return (pool.length ? pool : photos)
+    .map((p) => {
+      let cost = colourDistance(color, p.rgb);
+      if (fruit !== p.fruit) cost += fruit ? 180 : 95;
+      for (const d of details)
+        if (!p.details.includes(d)) cost += d === "ice" ? 45 : 75;
+      for (const d of p.details)
+        if (d !== "ice" && !fruitNames.includes(d) && !details.includes(d))
+          cost += 22;
+      return { number: p.number, cost };
+    })
+    .sort((a, b) => a.cost - b.cost);
+}
+
+// Assign the most constrained matches first, sharing an image only when
+// unused alternatives would show a noticeably different drink.
+export function withPhotos(recipes) {
+  const usage = new Map(),
+    chosen = new Map();
+  const matches = recipes.map((r) => ({ r, options: options(r) }));
+  matches.sort(
+    (a, b) =>
+      Number(!!a.r.photo) - Number(!!b.r.photo) ||
+      (b.options[1]?.cost - b.options[0].cost || 0) -
+        (a.options[1]?.cost - a.options[0].cost || 0),
+  );
+  for (const { r, options } of matches) {
+    const score = (p) => p.cost + Math.min(82, (usage.get(p.number) || 0) * 45);
+    const photo = options.reduce((best, p) =>
+      score(p) < score(best) ? p : best,
     );
-  const wedge = /дольк|половин/.test(decor);
+    usage.set(photo.number, (usage.get(photo.number) || 0) + 1);
+    chosen.set(r, photo.number);
+  }
+  return recipes.map((r) => ({ ...r, studio: chosen.get(r) }));
+}
+
+export function stillPath(r, thumbnail = false) {
+  const number = r.studio || options(r)[0].number;
   return (
-    '<g transform="translate(' +
-    (w - 6) +
-    " " +
-    (y - 3) +
-    ') rotate(20) scale(.86 1)">' +
-    '<path d="M-27 0A27 27 0 1 1 27 0' +
-    (wedge ? "Z" : "A27 27 0 1 1 -27 0Z") +
-    '" fill="#fff5c1" stroke="' +
-    peel +
-    '" stroke-width="4"/>' +
-    repeat(
-      wedge ? 5 : 10,
-      (i) =>
-        '<g transform="rotate(' +
-        i * (wedge ? -36 : 36) +
-        ')"><path d="M3 -2L18 -13Q24 -8 22 -1L3 0Z" fill="' +
-        pulp +
-        '"/><path d="M8 -4L19 -8M12 -3L20 -4" stroke="#fff" opacity=".45" stroke-linecap="round"/></g>',
-    ) +
-    "</g>"
+    import.meta.env.BASE_URL +
+    "photos/" +
+    (thumbnail ? "thumb/" : "") +
+    String(number).padStart(3, "0") +
+    ".webp"
   );
-}
-
-function iceCubes(style, w, fill, bottom) {
-  if (style === "none") return "";
-  const h = bottom - fill,
-    single = style === "sphere" || style === "block";
-  const size = Math.min(
-    w * (single ? 1.12 : style === "crushed" ? 0.3 : 0.65),
-    h * (single ? 0.6 : 0.48),
-  );
-  return repeat(
-    single ? 1 : style === "crushed" ? 15 : h > 100 ? 5 : 2,
-    (i) => {
-      const cols = style === "crushed" ? 5 : 2;
-      const x = single ? 0 : ((i % cols) - (cols - 1) / 2) * size * 0.98;
-      const y =
-        fill +
-        size * (0.32 + 0.92 * Math.floor(i / cols) + 0.12 * Math.sin(i * 17));
-      return (
-        '<g transform="translate(' +
-        x +
-        " " +
-        y +
-        ") rotate(" +
-        (i % 2 ? 21 : -18) +
-        ") scale(" +
-        size / 30 +
-        ')"><rect x="-15" y="-15" width="30" height="30" rx="' +
-        (style === "sphere" ? 15 : 6) +
-        '" fill="url(#cube)" stroke="#fff" stroke-opacity=".68"/><path d="M-10 6V-6Q-10 -10 -5 -10H6" fill="none" stroke="#fff" stroke-width="2.3" opacity=".7" stroke-linecap="round"/></g>'
-      );
-    },
-  );
-}
-function art({ type, ice, fruit, decor, top, bottom, fizz }) {
-  const [y, w, b, side, base] = profiles[type];
-  const fill = y + Math.min(18, (b - y) * 0.19);
-  let ix = 0;
-  const left = side.replace(/\d+/g, (n) => (ix++ % 2 ? n : "-" + n));
-  const path =
-    "M" + w + " " + y + side + "H-" + base + " M-" + w + " " + y + left;
-  const stem = ["wine", "coupe", "martini", "irish", "flute"].includes(type);
-  const handle = ["cup", "irish"].includes(type);
-  const rim = "M-" + w + " " + y + "Q0 " + (y + 15) + " " + w + " " + y;
-
-  const mint = /мят|базил|розмар/.test(decor);
-  const cinnamon = /кориц/.test(decor);
-  const berry = /вишн|малин|клубник|ягод/.test(decor);
-  const topY = y - (fruit || cinnamon || mint || berry ? 36 : 10);
-  const h = 224 - topY,
-    width = Math.max(170, 2 * (w + (fruit ? 30 : 12)), handle ? 210 : 0);
-  const cx = handle ? 12 : 0;
-  return (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' +
-    (cx - width / 2) +
-    " " +
-    topY +
-    " " +
-    width +
-    " " +
-    h +
-    '">' +
-    '<defs><linearGradient id="body" x2="0" y2="1"><stop stop-color="' +
-    top +
-    '"/><stop offset="1" stop-color="' +
-    bottom +
-    '"/></linearGradient>' +
-    '<linearGradient id="shine"><stop stop-color="#ffffff" stop-opacity=".52"/><stop offset=".18" stop-color="white" stop-opacity=".05"/><stop offset=".72" stop-color="#1b1414" stop-opacity=".09"/><stop offset=".88" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></linearGradient>' +
-    '<linearGradient id="cube" x2=".6" y2="1"><stop stop-color="#fff" stop-opacity=".9"/><stop offset=".6" stop-color="#eefaff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity=".6"/></linearGradient>' +
-    '<clipPath id="wall"><path d="M0 ' +
-    y +
-    "H" +
-    w +
-    side +
-    "H0Z M0 " +
-    y +
-    "H-" +
-    w +
-    left +
-    'H0Z"/></clipPath></defs>' +
-    (stem
-      ? '<path d="M-10 ' +
-        (b - 4) +
-        "Q-3 " +
-        (b + 3) +
-        " -3 " +
-        (b + 12) +
-        "V201Q-4 206 -34 210Q0 217 34 210Q4 206 3 201V" +
-        (b + 12) +
-        "Q3 " +
-        (b + 3) +
-        " 10 " +
-        (b - 4) +
-        '" fill="url(#cube)" stroke="#adaaaa"/><ellipse cy="211" rx="34" ry="4" fill="url(#shine)" stroke="#cfcfcd"/>'
-      : "") +
-    (handle
-      ? '<path d="M' +
-        (w - 2) +
-        " " +
-        (y + 19) +
-        'c54 -21 46 54 -4 65" fill="none" stroke="#b6b8b7" stroke-width="10"/><path d="M' +
-        (w - 2) +
-        " " +
-        (y + 17) +
-        'c54 -21 46 54 -4 65" fill="none" stroke="#fff" stroke-width="3"/>'
-      : "") +
-    '<ellipse cy="' +
-    y +
-    '" rx="' +
-    w +
-    '" ry="7" fill="#c9dae6" fill-opacity=".19" stroke="#aaaeb4" stroke-width="2"/>' +
-    (fruit ? wheel(fruit, decor, w, y) : "") +
-    '<g clip-path="url(#wall)"><rect x="-90" y="' +
-    y +
-    '" width="180" height="182" fill="#c2d4e4" opacity=".23"/>' +
-    '<rect x="-90" y="' +
-    fill +
-    '" width="180" height="' +
-    (b - fill - (stem ? 2 : 9)) +
-    '" fill="url(#body)"/>' +
-    '<ellipse cy="' +
-    fill +
-    '" rx="' +
-    w +
-    '" ry="7" fill="' +
-    top +
-    '"/>' +
-    '<ellipse cy="' +
-    fill +
-    '" rx="' +
-    (w - 3) +
-    '" ry="5" fill="#fff" opacity=".25"/>' +
-    iceCubes(ice, w, fill, b) +
-    (fizz
-      ? repeat(
-          26,
-          (i) =>
-            '<circle cx="' +
-            w * 0.73 * Math.sin(43 * i) +
-            '" cy="' +
-            (fill + 9 + ((i * 31) % (b - fill - 22))) +
-            '" r="' +
-            (0.65 + (i % 3) * 0.45) +
-            '" fill="#fff" opacity=".52"/>',
-        )
-      : "") +
-    (type === "gibraltar"
-      ? repeat(
-          6,
-          (i) =>
-            '<path d="M' +
-            (-40 + 16 * i) +
-            " 125L" +
-            (-30 + 12 * i) +
-            ' 204" stroke="#fff" stroke-width="3" opacity=".29"/>',
-        )
-      : "") +
-    '<rect x="-' +
-    w +
-    '" y="' +
-    y +
-    '" width="' +
-    2 * w +
-    '" height="185" fill="url(#shine)"/>' +
-    '<path d="M' +
-    (-w + 9) +
-    " " +
-    (y + 10) +
-    "l4 " +
-    (b - y) * 0.58 +
-    '" fill="none" stroke="white" stroke-width="4" stroke-linecap="round" opacity=".6"/>' +
-    "</g>" +
-    '<path d="' +
-    path +
-    '" fill="none" stroke="#c7c9cd" stroke-width="2"/>' +
-    '<path d="' +
-    rim +
-    '" fill="none" stroke="#f5f3ea" stroke-width="2"/>' +
-    (type === "jar"
-      ? '<rect x="-45" y="' +
-        (y - 7) +
-        '" width="90" height="20" rx="5" fill="#b49a5d"/><rect x="-45" y="' +
-        (y - 7) +
-        '" width="90" height="20" rx="5" fill="url(#shine)"/>'
-      : "") +
-    (cinnamon
-      ? '<g transform="translate(-12 ' +
-        fill +
-        ') rotate(-24)"><rect x="-4" y="-44" width="8" height="46" rx="3" fill="#8a3a17"/><path d="M-2 -42V0" stroke="#d18748" stroke-width="2"/></g>'
-      : "") +
-    (mint
-      ? '<g transform="translate(-12 ' +
-        fill +
-        ')">' +
-        [-57, -8, 45]
-          .map(
-            (a, i) =>
-              '<g transform="rotate(' +
-              a +
-              ')"><path d="M0 0Q-20 -20 0 -39Q20 -20 0 0" fill="' +
-              (i === 0 ? "#5b982b" : "#79b935") +
-              '"/><path d="M0 0V-33M0 -12L7 -21M0 -18L-7 -24" stroke="#d9ee92" fill="none"/></g>',
-          )
-          .join("") +
-        "</g>"
-      : "") +
-    (berry
-      ? '<g transform="translate(0 ' +
-        fill +
-        ')"><path d="M2 -3Q7 -26 22 -37" stroke="#688a32" stroke-width="2" fill="none"/><circle cy="-5" r="10" fill="#b91b3e"/><circle cx="-4" cy="-9" r="3" fill="#ffc6bc"/></g>'
-      : "") +
-    "</svg>"
-  );
-}
-
-const sources = new WeakMap();
-export function stillPath(r) {
-  if (!sources.has(r))
-    sources.set(
-      r,
-      "data:image/svg+xml;charset=utf-8," +
-        encodeURIComponent(art(appearance(r))),
-    );
-  return sources.get(r);
 }

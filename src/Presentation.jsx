@@ -238,7 +238,7 @@ export function Still({ r }) {
   return (
     <Photo r={r} key={r.id + r.photo}>
       <div className="model still">
-        <img src={stillPath(r)} alt={"Иллюстрация · " + r.name} />
+        <img src={stillPath(r)} alt={"Подача · " + r.name} />
       </div>
     </Photo>
   );
